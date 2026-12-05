@@ -4,6 +4,7 @@ import type { Config } from './config.js'
 import type { Logger } from './log.js'
 import type { Site } from './site.js'
 import type { MovieRow } from './catalog.js'
+import { webmToMp4 } from './media.js'
 
 /** 1 本につき撮る位置 (動画の長さに対する割合)。冒頭のロゴ・末尾のクレジットを避ける。 */
 export const SHOT_POSITIONS = [0.2, 0.5, 0.8] as const
@@ -106,12 +107,17 @@ export async function recordForReview(site: Site, log: Logger, items: readonly M
 			const movie = await site.getMovie(row.url)
 			const clips = await site.recordClips(row.url, SHOT_POSITIONS, CLIP_SECONDS)
 			const saved = clips.map((c): ReviewShot => {
-				const file = `clips/${row.id}_${Math.round(c.position * 100)}.webm`
-				writeFileSync(join(outDir, file), c.webm)
+				const base = `clips/${row.id}_${Math.round(c.position * 100)}`
+				const file = `${base}.mp4`
+				if (c.container === 'mp4') writeFileSync(join(outDir, file), c.data)
+				else {
+					writeFileSync(join(outDir, `${base}.webm`), c.data)
+					webmToMp4(join(outDir, `${base}.webm`), join(outDir, file))
+				}
 				return { file, position: c.position, width: c.width, height: c.height, quality: c.quality, kind: 'video' }
 			})
 			review.push({ id: row.id, url: row.url, title: movie.title, label: movie.downloads[0]?.label ?? '', shots: saved })
-			log.info(`録画 ${row.id} ${clips.map((c) => `${c.width}x${c.height}(${c.quality}) ${(c.webm.length / 1e6).toFixed(1)}MB`).join(' ')}`)
+			log.info(`録画 ${row.id} ${clips.map((c) => `${c.width}x${c.height}(${c.quality}) ${(c.data.length / 1e6).toFixed(1)}MB ${c.container}`).join(' ')}`)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			review.push({ id: row.id, url: row.url, title: row.title, label: '', shots: [], error: msg.slice(0, 200) })

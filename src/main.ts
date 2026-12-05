@@ -8,13 +8,15 @@ import { loadCatalog, persistCatalog, type MovieRow } from './catalog.js'
 import { markExcluded, updateCatalog } from './list-crawl.js'
 import { downloadDay } from './downloader.js'
 import { captureForReview, pickForReview, recordForReview } from './shots.js'
+import { convertReviewDirToMp4 } from './media.js'
 
 const USAGE = `使い方:
   npx tsx src/main.ts list     全動画の URL の一覧を作る (CSV に無いものを足す・対象外のカテゴリーを除く)
   npx tsx src/main.ts run      毎日の実行: 新着を足す → 未取得を 1 本ずつ取る → 1 日の上限で終える
   npx tsx src/main.ts status   CSV の状態の件数を出す
   npx tsx src/main.ts shots [本数] [必ず入れる id,...]   品質の判定用に再生して撮り、Downloads に判定のページを作る
-  npx tsx src/main.ts clips [本数] [必ず入れる id,...]   同じく、静止画の代わりに 10 秒ずつ録画する`
+  npx tsx src/main.ts clips [本数] [必ず入れる id,...]   同じく、静止画の代わりに 10 秒ずつ録画する (mp4)
+  npx tsx src/main.ts to-mp4 <判定用のフォルダ>        そのフォルダの webm の録画を mp4 にし、ページの参照も直す`
 
 function counts(rows: readonly MovieRow[]): string {
 	const by = new Map<string, number>()
@@ -106,7 +108,7 @@ async function cmdShots(cfg: Config, log: Logger, args: readonly string[], video
 
 async function main(): Promise<void> {
 	const cmd = process.argv[2]
-	if (!cmd || !['list', 'run', 'status', 'shots', 'clips'].includes(cmd)) {
+	if (!cmd || !['list', 'run', 'status', 'shots', 'clips', 'to-mp4'].includes(cmd)) {
 		console.log(USAGE)
 		process.exitCode = cmd ? 2 : 0
 		return
@@ -117,6 +119,7 @@ async function main(): Promise<void> {
 		const redact = makeRedactor([cfg.password, cfg.email])
 		log = createLogger(cfg.logsDir, redact)
 		if (cmd === 'status') console.log(counts(loadCatalog(cfg.csvPath)))
+		else if (cmd === 'to-mp4') log.info(`mp4 に変換した録画: ${convertReviewDirToMp4(process.argv[3] ?? '.')} 本`)
 		else if (cmd === 'list') await cmdList(cfg, log)
 		else if (cmd === 'shots' || cmd === 'clips') await cmdShots(cfg, log, process.argv.slice(3), cmd === 'clips')
 		else await cmdRun(cfg, log, redact)

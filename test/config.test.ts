@@ -11,11 +11,11 @@ const ENV = {
 }
 
 describe('loadConfig', () => {
-	it('既定値: 上限 5 GB・ヘッドレス・アニメだけを除く・縦横 640 以下は対象外', () => {
+	it('既定値: 上限 5 GB・ヘッドレス・アニメとリマスターを除く・縦横 640 以下は対象外', () => {
 		const c = loadConfig(ENV)
 		expect(c.dailyLimitBytes).toBe(5_000_000_000)
 		expect(c.headless).toBe(true)
-		expect(c.excludedCategories).toEqual(['アニメ'])
+		expect(c.excludedCategories).toEqual(['アニメ', 'リマスター'])
 		expect(c.maxExcludedSide).toBe(640)
 		expect(c.csvPath.endsWith('movies.csv')).toBe(true)
 	})

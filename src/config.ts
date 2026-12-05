@@ -67,8 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		downloadTimeoutMs: positiveInt(env, 'JAVHOLIC_DOWNLOAD_TIMEOUT_MS', DEFAULT_DOWNLOAD_TIMEOUT_MS),
 		maxAttempts: positiveInt(env, 'JAVHOLIC_MAX_ATTEMPTS', DEFAULT_MAX_ATTEMPTS),
 		maxExcludedSide: positiveInt(env, 'JAVHOLIC_MAX_EXCLUDED_SIDE', DEFAULT_MAX_EXCLUDED_SIDE),
-		// リマスターはカテゴリーでは除かず、解像度で判定する (利用者の決定 2026-12-05)
-		excludedCategories: ['アニメ'],
+		excludedCategories: ['アニメ', 'リマスター'],
 		headless: env.JAVHOLIC_HEADED !== '1',
 	}
 }

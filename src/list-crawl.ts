@@ -112,13 +112,15 @@ export async function markExcluded(src: ListSource, cfg: Config, log: Logger, ro
 			}
 			const hit = new Set(res.found.map((f) => f.id))
 			const now = new Date().toISOString()
+			let count = 0
 			next = next.map((r) => {
 				if (!hit.has(r.id) || r.status === 'downloaded' || r.status === 'skipped') return r
 				const row: MovieRow = { ...r, status: 'skipped', reason: `カテゴリー:${name}`, updatedAt: now }
 				changed.push(row)
+				count++
 				return row
 			})
-			log.info(`カテゴリー「${name}」: 読んだ ${res.found.length} 件、対象外にした ${changed.length} 件 (累計)`)
+			log.info(`カテゴリー「${name}」: 読んだ ${res.found.length} 件、対象外にした ${count} 件`)
 		}
 	} catch (e) {
 		log.warn(`対象外のカテゴリーの一覧を読めませんでした (動画ページで個別に除外します): ${e instanceof Error ? e.message : e}`)

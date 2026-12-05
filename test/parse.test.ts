@@ -86,11 +86,12 @@ describe('parseResolution / isLowResolution', () => {
 		expect(parseResolution('ダウンロード 720 x 480')).toEqual({ width: 720, height: 480 })
 		expect(parseResolution('ダウンロード')).toBeUndefined()
 	})
-	it('縦も横も 640 以下なら対象外、どちらかが 640 を超えれば取る、表記なしは取る', () => {
-		expect(isLowResolution({ width: 640, height: 480 }, 640)).toBe(true)
+	it('縦も横も 640 未満なら対象外、どちらかが 640 以上なら取る (640 ちょうどは取る)、表記なしは取る', () => {
 		expect(isLowResolution({ width: 480, height: 360 }, 640)).toBe(true)
-		expect(isLowResolution({ width: 640, height: 640 }, 640)).toBe(true)
-		expect(isLowResolution({ width: 641, height: 360 }, 640)).toBe(false)
+		expect(isLowResolution({ width: 639, height: 639 }, 640)).toBe(true)
+		expect(isLowResolution({ width: 640, height: 480 }, 640)).toBe(false)
+		expect(isLowResolution({ width: 640, height: 400 }, 640)).toBe(false)
+		expect(isLowResolution({ width: 480, height: 640 }, 640)).toBe(false)
 		expect(isLowResolution({ width: 360, height: 720 }, 640)).toBe(false)
 		expect(isLowResolution({ width: 720, height: 404 }, 640)).toBe(false)
 		expect(isLowResolution(undefined, 640)).toBe(false)

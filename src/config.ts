@@ -9,8 +9,8 @@ const DEFAULT_REQUEST_INTERVAL_MS = 1500
 const DEFAULT_DOWNLOAD_TIMEOUT_MS = 3 * 60 * 60 * 1000
 /** 失敗した動画を試し直す回数の上限。 */
 const DEFAULT_MAX_ATTEMPTS = 3
-/** 縦も横もこの値以下の動画は対象外 (640x480・480x360 など)。 */
-const DEFAULT_MAX_EXCLUDED_SIDE = 640
+/** 縦も横もこの値未満の動画は対象外 (480x360 など。640x480 は取る)。 */
+const DEFAULT_MIN_SIDE = 640
 
 export type Config = {
 	email: string
@@ -28,7 +28,7 @@ export type Config = {
 	requestIntervalMs: number
 	downloadTimeoutMs: number
 	maxAttempts: number
-	maxExcludedSide: number
+	minSide: number
 	excludedCategories: readonly string[]
 	headless: boolean
 }
@@ -66,7 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		requestIntervalMs: positiveInt(env, 'JAVHOLIC_REQUEST_INTERVAL_MS', DEFAULT_REQUEST_INTERVAL_MS),
 		downloadTimeoutMs: positiveInt(env, 'JAVHOLIC_DOWNLOAD_TIMEOUT_MS', DEFAULT_DOWNLOAD_TIMEOUT_MS),
 		maxAttempts: positiveInt(env, 'JAVHOLIC_MAX_ATTEMPTS', DEFAULT_MAX_ATTEMPTS),
-		maxExcludedSide: positiveInt(env, 'JAVHOLIC_MAX_EXCLUDED_SIDE', DEFAULT_MAX_EXCLUDED_SIDE),
+		minSide: positiveInt(env, 'JAVHOLIC_MIN_SIDE', DEFAULT_MIN_SIDE),
 		excludedCategories: ['アニメ', 'リマスター'],
 		headless: env.JAVHOLIC_HEADED !== '1',
 	}

@@ -67,11 +67,11 @@ export function parseResolution(label: string): { width: number; height: number 
 }
 
 /**
- * 解像度が低すぎて対象外か (純関数)。縦も横も maxExcludedSide 以下なら対象外。
+ * 解像度が低すぎて対象外か (純関数)。縦も横も minSide 未満なら対象外 (minSide ちょうどは取る)。
  * 解像度が書かれていない (undefined) ときは取る (利用者の決定 2026-12-05)。
  */
-export function isLowResolution(res: { width: number; height: number } | undefined, maxExcludedSide: number): boolean {
-	return res !== undefined && res.width <= maxExcludedSide && res.height <= maxExcludedSide
+export function isLowResolution(res: { width: number; height: number } | undefined, minSide: number): boolean {
+	return res !== undefined && res.width < minSide && res.height < minSide
 }
 
 /** 対象外のカテゴリーに当たるもの (無ければ空)。 */

@@ -74,7 +74,7 @@ async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 	const best = movie.downloads[0]
 	if (!best) throw new Error('ダウンロードのボタンがありません')
 	const res = parseResolution(best.label)
-	if (isLowResolution(res, cfg.maxExcludedSide)) {
+	if (isLowResolution(res, cfg.minSide)) {
 		const size = `${res!.width}x${res!.height}`
 		await save(ctx, row.id, { title: movie.title, categories, status: 'skipped', reason: `解像度が低い (${size})` })
 		log.info(`対象外 ${row.id}: 解像度が低い (${size})`)

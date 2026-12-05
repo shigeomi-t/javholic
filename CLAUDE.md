@@ -15,7 +15,7 @@ npx tsx src/main.ts list|run|status
 
 | ファイル | 役割 |
 |---|---|
-| `src/config.ts` | `.env` の検証と既定値 (上限 5 GB・除外カテゴリーはアニメとリマスター・縦横 640 以下は対象外) |
+| `src/config.ts` | `.env` の検証と既定値 (上限 5 GB・除外カテゴリーはアニメとリマスター・縦も横も 640 未満は対象外) |
 | `src/csv.ts` / `src/catalog.ts` | movies.csv の読み書き (一時ファイル → rename) と状態の純関数 |
 | `src/parse.ts` | 一覧・動画ページの HTML の読み取り (純関数) |
 | `src/site.ts` | ブラウザ (Chrome の永続プロファイル)・サインイン・HEAD・ボタンを押すダウンロード |

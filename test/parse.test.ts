@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+import { excludedBy, parseCategoryIds, parseListPage, parseMoviePage, parseTotalCount } from '../src/parse.js'
+
+// サイトの HTML の形を写した最小の例 (2026-12-05 に確かめた形)
+const LIST = `
+<li class="drop-down"><a href="/movie/list?m_category_id=55">アニメ</a></li>
+<li><a href="/movie/list?m_category_id=70">リマスター</a></li>
+<h1>全ての動画一覧（14,297件）</h1>
+<a href="/movie/100030"><img></a><a href="/movie/100030">題名</a>
+<a href="/movie/10060">別</a>
+<a href="https://jp.javholic.com/movie/20160">絶対 URL</a>
+<a href="https://jp.javholic.com/movie/list?page=2" class="svg-holder next"></a>`
+
+const MEMBER_MOVIE = `
+<div id="download" class="right">
+  <a href="https://dl01.javholic.com/contents/member/10/100443/100443-sd.mp4" class="button download-btn " data-id="2"><svg><use xlink:href="#icon-download"></use></svg> <span>ダウンロード</span> <span>720 x 540 / 低</span></a>
+  <a href="https://dl01.javholic.com/contents/member/10/100443/100443-sd-low.mp4" class="button download-btn " data-id="2"><svg></svg> <span>ダウンロード</span> <span>720 x 540 / 低</span></a>
+</div><!-- download -->
+<div id="movie-data">
+  <h1>Duty　1 &amp; 2</h1> <span class="movie-info"></span>
+  <span id="movieStyles">
+  <b>カテゴリー:</b>
+  <ul><li><a href="/movie/list?m_category_id=2">中出し</a></li><li><a href="/movie/list?m_category_id=70">リマスター</a></li></ul>
+  </span>`
+
+const GUEST_MOVIE = `
+<div id="download" class="right">
+  <a  class="button download-btn  unable " data-id="2"><svg></svg> <span>ダウンロード</span> <span>720 x 540 / 低</span></a>
+</div><!-- download -->
+<div id="movie-data"><h1>題</h1><span id="movieStyles"><ul></ul></span>`
+
+describe('parseListPage', () => {
+	it('相対・絶対のリンクから出てくる順に重複なく id を取る', () => {
+		const got = parseListPage(LIST, 'https://jp.javholic.com')
+		expect(got.map((f) => f.id)).toEqual(['100030', '10060', '20160'])
+		expect(got[0]!.url).toBe('https://jp.javholic.com/movie/100030')
+	})
+	it('一覧のリンク (movie/list) は拾わない', () => {
+		expect(parseListPage('<a href="/movie/list?page=3">x</a>', 'https://x')).toEqual([])
+	})
+})
+
+describe('parseTotalCount', () => {
+	it('カンマ区切りの件数を読む', () => expect(parseTotalCount(LIST)).toBe(14297))
+	it('見出しが無ければ undefined', () => expect(parseTotalCount('<h1>x</h1>')).toBeUndefined())
+})
+
+describe('parseCategoryIds', () => {
+	it('名前から id を引ける', () => {
+		const m = parseCategoryIds(LIST)
+		expect(m.get('アニメ')).toBe('55')
+		expect(m.get('リマスター')).toBe('70')
+	})
+})
+
+describe('parseMoviePage', () => {
+	it('会員のページ: 左から順のリンク・題名・カテゴリー', () => {
+		const p = parseMoviePage(MEMBER_MOVIE)
+		expect(p.isGuest).toBe(false)
+		expect(p.title).toBe('Duty　1 & 2')
+		expect(p.categories).toEqual(['中出し', 'リマスター'])
+		expect(p.downloads.map((d) => d.href)).toEqual([
+			'https://dl01.javholic.com/contents/member/10/100443/100443-sd.mp4',
+			'https://dl01.javholic.com/contents/member/10/100443/100443-sd-low.mp4',
+		])
+		expect(p.downloads[0]!.label).toBe('ダウンロード 720 x 540 / 低')
+	})
+	it('会員でないページ: リンクは無く isGuest', () => {
+		const p = parseMoviePage(GUEST_MOVIE)
+		expect(p.isGuest).toBe(true)
+		expect(p.downloads).toEqual([])
+	})
+})
+
+describe('excludedBy', () => {
+	it('アニメ・リマスターに当たるものだけを返す', () => {
+		expect(excludedBy(['中出し', 'リマスター'], ['アニメ', 'リマスター'])).toEqual(['リマスター'])
+		expect(excludedBy(['中出し'], ['アニメ', 'リマスター'])).toEqual([])
+	})
+})

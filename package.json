@@ -1,0 +1,36 @@
+{
+  "name": "javholic",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "list": "tsx src/main.ts list",
+    "run-daily": "tsx src/main.ts run",
+    "status": "tsx src/main.ts status"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shigeomi-t/javholic.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/shigeomi-t/javholic/issues"
+  },
+  "homepage": "https://github.com/shigeomi-t/javholic#readme",
+  "private": "true",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "playwright-core": "^1.65.2"
+  }
+}

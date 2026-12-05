@@ -1,0 +1,66 @@
+import type { Found } from './catalog.js'
+
+const MOVIE_LINK = /href="(?:https?:\/\/[^"/]+)?\/movie\/(\d+)"/g
+
+/** 一覧のページから動画の id を出てくる順に取り出す (重複は除く)。 */
+export function parseListPage(html: string, origin: string): Found[] {
+	const seen = new Set<string>()
+	const out: Found[] = []
+	for (const m of html.matchAll(MOVIE_LINK)) {
+		const id = m[1]!
+		if (seen.has(id)) continue
+		seen.add(id)
+		out.push({ id, url: `${origin}/movie/${id}` })
+	}
+	return out
+}
+
+/** 一覧の見出し「全ての動画一覧（14,297件）」の件数。無ければ undefined。 */
+export function parseTotalCount(html: string): number | undefined {
+	const m = html.match(/動画一覧（([\d,]+)件）/)
+	return m ? Number(m[1]!.replace(/,/g, '')) : undefined
+}
+
+function decode(text: string): string {
+	return text
+		.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+		.replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ')
+		.trim()
+}
+
+export type MoviePage = {
+	title: string
+	categories: string[]
+	/** ダウンロードのボタンのリンク (左から順。会員でないときは空)。 */
+	downloads: { href: string; label: string }[]
+	isGuest: boolean
+}
+
+/** 動画ページから題名・カテゴリー・ダウンロードのリンクを取り出す。 */
+export function parseMoviePage(html: string): MoviePage {
+	const title = decode(html.match(/<div id="movie-data">\s*<h1>([\s\S]*?)<\/h1>/)?.[1] ?? '')
+	const styles = html.match(/<span id="movieStyles">([\s\S]*?)<\/span>/)?.[1] ?? ''
+	const categories = [...styles.matchAll(/m_category_id=\d+">([^<]+)<\/a>/g)].map((m) => decode(m[1]!))
+	const block = html.match(/<div id="download"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? ''
+	const downloads = [...block.matchAll(/<a\s+href="([^"]+)"[^>]*class="[^"]*download-btn[^"]*"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({
+		href: decode(m[1]!),
+		label: decode(m[2]!.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')),
+	}))
+	const isGuest = /download-btn\s+unable/.test(block)
+	return { title, categories, downloads, isGuest }
+}
+
+/** 一覧のページのカテゴリーのメニューから 名前 → m_category_id を取る。 */
+export function parseCategoryIds(html: string): Map<string, string> {
+	const map = new Map<string, string>()
+	for (const m of html.matchAll(/m_category_id=(\d+)">([^<]+)<\/a>/g)) {
+		const name = decode(m[2]!)
+		if (!map.has(name)) map.set(name, m[1]!)
+	}
+	return map
+}
+
+/** 対象外のカテゴリーに当たるもの (無ければ空)。 */
+export function excludedBy(categories: readonly string[], excluded: readonly string[]): string[] {
+	return categories.filter((c) => excluded.includes(c))
+}

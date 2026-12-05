@@ -2,6 +2,7 @@ import { chromium, type BrowserContext, type Download, type Page } from 'playwri
 import { mkdirSync } from 'node:fs'
 import type { Config } from './config.js'
 import { parseMoviePage, type MoviePage } from './parse.js'
+import { captureFrames, type Shot } from './player.js'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const LOGIN_PATH = '/contents/member/login?url='
@@ -104,6 +105,12 @@ export class Site {
 		const failure = await dl.failure()
 		if (failure) throw new Error(`ダウンロードに失敗しました: ${failure}`)
 		return { tempPath: path, suggested: dl.suggestedFilename() }
+	}
+
+	/** 本編を会員のプレイヤーで再生し、位置 (0〜1) ごとに 1 枚ずつ撮る (`player.ts`)。 */
+	async captureFrames(movieUrl: string, positions: readonly number[]): Promise<Shot[]> {
+		await this.pace()
+		return captureFrames(this.page, movieUrl, positions)
 	}
 
 	private async clickForDownload(button: ReturnType<Page['locator']>): Promise<Download | null> {

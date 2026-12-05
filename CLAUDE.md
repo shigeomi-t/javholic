@@ -21,6 +21,7 @@ npx tsx src/main.ts list|run|status
 | `src/site.ts` | ブラウザ (Chrome の永続プロファイル)・サインイン・HEAD・ボタンを押すダウンロード |
 | `src/list-crawl.ts` | 一覧の巡回 (全件 / 新着だけ)・除外カテゴリーの反映 |
 | `src/downloader.ts` | 1 日分の取得 (上限・拒否で終える、連続 3 失敗でやめる) |
+| `src/player.ts` / `src/shots.ts` | 会員のプレイヤー (JW Player) での再生と撮影・判定用のページ |
 | `src/main.ts` | コマンドの入口・二重起動の防止 |
 | `scripts/register-task.ps1` | 毎日 2:00 のタスクの登録 / 削除 (`-Remove`) |
 
@@ -34,3 +35,4 @@ npx tsx src/main.ts list|run|status
 - サイトの HTML の形を変えたら `test/parse.test.ts` の例も同じ変更で直す。
 - 解像度の判定はボタンの表記 (「720 x 540 / 低」) だけで行う。mp4 の先頭を読んで調べない (ボタンを通らない取得になり、1 日の上限に数えられうる)。表記が無ければ取る。
 - 除外のカテゴリーから外したカテゴリーで対象外にしていた行は、次の実行で未取得に戻る (`releaseCategories`)。
+- 撮影は JW Player (`video.jw-video`) で行い、画質は Auto を除いたいちばん高い段に固定する (もう 1 つの `video` は 60 秒の公開サンプル)。ストリームそのものは保存しない。`page.evaluate` に渡す関数の中に名前付きの関数を書かない (tsx の `__name` でブラウザで失敗する)。

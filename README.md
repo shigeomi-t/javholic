@@ -29,6 +29,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-task.ps1   
 | `npx tsx src/main.ts list` | 全ページを読んで CSV に無い動画を足し、対象外のカテゴリーを除く |
 | `npx tsx src/main.ts run` | 毎日の実行 (新着の確認 → 取得 → 上限で終える) |
 | `npx tsx src/main.ts status` | CSV の状態ごとの件数 |
+| `npx tsx src/main.ts shots [本数] [id,...]` | 品質の判定の基準づくり: ランダムに選んだ動画を会員のプレイヤーで再生して 3 か所 (20%・50%・80%) を撮り、`Downloads\javholic-quality-<日付>\index.html` に判定用のページを作る |
 | `npm test` / `npm run typecheck` | 仕様テスト / 型の検査 |
 
 ## 置き場 (`JAVHOLIC_PATH_TO_SAVE_PROJECT` の下)

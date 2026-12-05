@@ -19,7 +19,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-task.ps1   
 ```
 
 - 必要なもの: Node.js 24、Google Chrome (`C:\Program Files\Google\Chrome`)。
-- サインインの状態は `JAVHOLIC_PATH_TO_SAVE_PROJECT\browser-profile` に残る。切れていれば `.env` の値で自動でサインインし直す。
+- サインインの状態は `%LOCALAPPDATA%\javholic\browser-profile` (SSD) に残る。保存先の HDD には置かない (キャッシュの細かい書き込みで SMR の HDD が止まり、USB ごと外れたため)。切れていれば `.env` の値で自動でサインインし直す。
 - タスクは「ユーザーがサインインしているときだけ」動く。2:00 に PC が止まっていれば、次に起動したときに動く。
 
 ## コマンド
@@ -39,7 +39,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-task.ps1   
 |---|---|
 | `movies.csv` | 全動画の一覧と状態 (BOM 付き UTF-8。Excel で開ける) |
 | `logs/<JST の日付>.log` | 実行のログ |
-| `browser-profile/` | サインイン済みの Chrome のプロファイル (消すとサインインし直す) |
 | `.downloading/` | 書きかけのファイル (次の実行の最初に消す) |
 | `.run.lock` | 二重起動の防止 |
 

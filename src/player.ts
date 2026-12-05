@@ -64,6 +64,60 @@ async function grab(page: Page, position: number, duration: number): Promise<{ d
 	}, { p: position, dur: duration, timeoutMs: SEEK_TIMEOUT_MS })
 }
 
+export type Clip = { position: number; webm: Buffer; width: number; height: number; quality: string; seconds: number }
+
+/** 録画の画質 (元の映像は約 1 Mbps なので、十分に高くして画質を落とさない)。 */
+const CLIP_BITRATE = 8_000_000
+
+/** 位置 (0〜1) へ移り、再生しながら seconds 秒を映像の元の大きさで録る (WebM / VP9、音声なし)。 */
+async function recordAt(page: Page, position: number, duration: number, seconds: number): Promise<{ base64?: string; width: number; height: number; quality: string; error?: string }> {
+	return page.evaluate(async ({ p, dur, sec, timeoutMs, bitrate }) => {
+		const jw = (window as any).jwplayer()
+		const v = document.querySelector('video.jw-video') as (HTMLVideoElement & { captureStream(): MediaStream }) | null
+		if (!v) return { width: 0, height: 0, quality: '', error: '本編のプレイヤーが見つかりません' }
+		const seeked = new Promise<void>((r) => {
+			v.addEventListener('seeked', () => r(), { once: true })
+			setTimeout(r, timeoutMs)
+		})
+		jw.seek(dur * p)
+		await seeked
+		// 途中で読み込み待ちにならないよう、先まで読み込めてから録り始める
+		const until = Date.now() + timeoutMs
+		while (Date.now() < until && v.readyState < 4) await new Promise((r) => setTimeout(r, 100))
+		const tracks = v.captureStream().getVideoTracks()
+		const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm'
+		const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: bitrate })
+		const chunks: Blob[] = []
+		rec.addEventListener('dataavailable', (e) => chunks.push(e.data))
+		const stopped = new Promise<void>((r) => rec.addEventListener('stop', () => r(), { once: true }))
+		rec.start(1000)
+		jw.play()
+		await new Promise((r) => setTimeout(r, sec * 1000))
+		rec.stop()
+		jw.pause()
+		await stopped
+		const buf = new Uint8Array(await new Blob(chunks, { type: mime }).arrayBuffer())
+		let bin = ''
+		for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+		const quality = jw.getVisualQuality?.()?.level?.label ?? ''
+		return { base64: btoa(bin), width: v.videoWidth, height: v.videoHeight, quality }
+	}, { p: position, dur: duration, sec: seconds, timeoutMs: SEEK_TIMEOUT_MS, bitrate: CLIP_BITRATE })
+}
+
+/** 本編を会員のプレイヤーで再生し、位置ごとに seconds 秒ずつ録る (品質の判定用。判定が終われば消してよい)。 */
+export async function recordClips(page: Page, movieUrl: string, positions: readonly number[], seconds: number): Promise<Clip[]> {
+	await page.goto(movieUrl, { waitUntil: 'domcontentloaded' })
+	const duration = await preparePlayer(page)
+	if (duration <= 0) throw new Error('本編の長さが分かりません (再生できませんでした)')
+	const clips: Clip[] = []
+	for (const position of positions) {
+		const r = await recordAt(page, position, duration, seconds)
+		if (!r.base64) throw new Error(`録れませんでした (${Math.round(position * 100)}%): ${r.error ?? '不明'}`)
+		clips.push({ position, webm: Buffer.from(r.base64, 'base64'), width: r.width, height: r.height, quality: r.quality, seconds })
+	}
+	return clips
+}
+
 /** 本編を会員のプレイヤーで再生し、位置ごとに 1 枚ずつ撮る (ストリームそのものは保存しない)。 */
 export async function captureFrames(page: Page, movieUrl: string, positions: readonly number[]): Promise<Shot[]> {
 	await page.goto(movieUrl, { waitUntil: 'domcontentloaded' })

@@ -2,7 +2,7 @@ import { chromium, type BrowserContext, type Download, type Page } from 'playwri
 import { mkdirSync } from 'node:fs'
 import type { Config } from './config.js'
 import { parseMoviePage, type MoviePage } from './parse.js'
-import { captureFrames, type Shot } from './player.js'
+import { captureFrames, recordClips, type Clip, type Shot } from './player.js'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const LOGIN_PATH = '/contents/member/login?url='
@@ -111,6 +111,12 @@ export class Site {
 	async captureFrames(movieUrl: string, positions: readonly number[]): Promise<Shot[]> {
 		await this.pace()
 		return captureFrames(this.page, movieUrl, positions)
+	}
+
+	/** 本編を会員のプレイヤーで再生し、位置ごとに seconds 秒ずつ録る (`player.ts`)。 */
+	async recordClips(movieUrl: string, positions: readonly number[], seconds: number): Promise<Clip[]> {
+		await this.pace()
+		return recordClips(this.page, movieUrl, positions, seconds)
 	}
 
 	private async clickForDownload(button: ReturnType<Page['locator']>): Promise<Download | null> {

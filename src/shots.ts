@@ -24,14 +24,20 @@ export function pickForReview(rows: readonly MovieRow[], count: number, include:
 	return [...fixed, ...picked]
 }
 
-export type ReviewItem = { id: string; url: string; title: string; label: string; shots: { file: string; position: number; width: number; height: number; quality: string }[]; error?: string }
+export type ReviewShot = { file: string; position: number; width: number; height: number; quality: string; kind?: 'image' | 'video' }
+export type ReviewItem = { id: string; url: string; title: string; label: string; shots: ReviewShot[]; error?: string }
+
+/** 1 本につき録る秒数。 */
+export const CLIP_SECONDS = 10
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 /** 判定用の HTML (画像を並べ、悪い / 問題なし を選んで JSON に書き出す)。外部の読み込みは無い。 */
 export function reviewHtml(items: readonly ReviewItem[], title: string): string {
 	const cards = items.map((it, n) => {
-		const imgs = it.shots.map((s) => `<a href="${esc(s.file)}" target="_blank"><img src="${esc(s.file)}" alt="${Math.round(s.position * 100)}%" loading="lazy"></a>`).join('')
+		const imgs = it.shots.map((s) => s.kind === 'video'
+			? `<figure><video src="${esc(s.file)}" controls loop muted preload="metadata"></video><figcaption>${Math.round(s.position * 100)}% から ${CLIP_SECONDS} 秒</figcaption></figure>`
+			: `<a href="${esc(s.file)}" target="_blank"><img src="${esc(s.file)}" alt="${Math.round(s.position * 100)}%" loading="lazy"></a>`).join('')
 		const res = it.shots[0] ? `${it.shots[0].width}x${it.shots[0].height} 配信 ${it.shots[0].quality}` : ''
 		return `<section class="card" data-id="${esc(it.id)}">
 <h2>${n + 1}. <a href="${esc(it.url)}" target="_blank">${esc(it.id)}</a> ${esc(it.title)} <small>${esc(res)} ${esc(it.label)}</small></h2>
@@ -45,14 +51,14 @@ body{font-family:"Yu Gothic UI",sans-serif;background:#1b1b1b;color:#eee;margin:
 h1{font-size:20px} h2{font-size:15px;font-weight:600;margin:0 0 8px} h2 a{color:#8cc8ff} small{color:#aaa;font-weight:400}
 .card{border:1px solid #333;border-radius:8px;padding:12px;margin:0 0 16px;background:#232323}
 .card.bad{border-color:#e0605a} .card.ok{border-color:#4caf7a}
-.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .shots img{width:100%;display:block;border-radius:4px}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px} .shots img,.shots video{width:100%;display:block;border-radius:4px;background:#000} figure{margin:0} figcaption{font-size:12px;color:#aaa}
 .judge{margin-top:8px;display:flex;gap:24px;font-size:16px} .judge label{cursor:pointer}
 .err{color:#e0605a}
 footer{position:fixed;left:0;right:0;bottom:0;background:#111;border-top:1px solid #333;padding:12px 24px;display:flex;gap:16px;align-items:center}
 button{font-size:15px;padding:8px 16px;cursor:pointer} textarea{flex:1;height:40px;background:#222;color:#eee}
 </style></head><body>
 <h1>${esc(title)}</h1>
-<p>画像をクリックすると元の大きさで開きます。各動画で「悪い」か「問題なし」を選び、最後に「判定を書き出す」を押してください (judgments.json が保存されます。下の欄の文字をそのまま貼り付けてもかまいません)。</p>
+<p>画像をクリックすると元の大きさで開きます。動画は再生ボタンで再生し、全画面 (右下) で元の大きさ以上に広げて見られます。各動画で「悪い」か「問題なし」を選び、最後に「判定を書き出す」を押してください (judgments.json が保存されます。下の欄の文字をそのまま貼り付けてもかまいません)。</p>
 ${cards}
 <footer><span id="count"></span><button id="export">判定を書き出す</button><textarea id="out" readonly></textarea></footer>
 <script>
@@ -87,6 +93,33 @@ export async function captureForReview(site: Site, cfg: Config, log: Logger, ite
 	}
 	const html = join(outDir, 'index.html')
 	writeFileSync(html, reviewHtml(review, `品質の判定 (${review.length} 本)`), 'utf8')
+	writeFileSync(join(outDir, 'items.json'), JSON.stringify(review, null, 1), 'utf8')
+	return html
+}
+
+/** 選んだ動画を会員のプレイヤーで再生しながら録り、判定用のページを outDir に作る。 */
+export async function recordForReview(site: Site, log: Logger, items: readonly MovieRow[], outDir: string): Promise<string> {
+	mkdirSync(join(outDir, 'clips'), { recursive: true })
+	const review: ReviewItem[] = []
+	for (const row of items) {
+		try {
+			const movie = await site.getMovie(row.url)
+			const clips = await site.recordClips(row.url, SHOT_POSITIONS, CLIP_SECONDS)
+			const saved = clips.map((c): ReviewShot => {
+				const file = `clips/${row.id}_${Math.round(c.position * 100)}.webm`
+				writeFileSync(join(outDir, file), c.webm)
+				return { file, position: c.position, width: c.width, height: c.height, quality: c.quality, kind: 'video' }
+			})
+			review.push({ id: row.id, url: row.url, title: movie.title, label: movie.downloads[0]?.label ?? '', shots: saved })
+			log.info(`録画 ${row.id} ${clips.map((c) => `${c.width}x${c.height}(${c.quality}) ${(c.webm.length / 1e6).toFixed(1)}MB`).join(' ')}`)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			review.push({ id: row.id, url: row.url, title: row.title, label: '', shots: [], error: msg.slice(0, 200) })
+			log.warn(`録画できませんでした ${row.id}: ${msg}`)
+		}
+	}
+	const html = join(outDir, 'index.html')
+	writeFileSync(html, reviewHtml(review, `品質の判定・録画 (${review.length} 本)`), 'utf8')
 	writeFileSync(join(outDir, 'items.json'), JSON.stringify(review, null, 1), 'utf8')
 	return html
 }

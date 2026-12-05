@@ -7,13 +7,14 @@ import { Site } from './site.js'
 import { loadCatalog, persistCatalog, type MovieRow } from './catalog.js'
 import { markExcluded, updateCatalog } from './list-crawl.js'
 import { downloadDay } from './downloader.js'
-import { captureForReview, pickForReview } from './shots.js'
+import { captureForReview, pickForReview, recordForReview } from './shots.js'
 
 const USAGE = `使い方:
   npx tsx src/main.ts list     全動画の URL の一覧を作る (CSV に無いものを足す・対象外のカテゴリーを除く)
   npx tsx src/main.ts run      毎日の実行: 新着を足す → 未取得を 1 本ずつ取る → 1 日の上限で終える
   npx tsx src/main.ts status   CSV の状態の件数を出す
-  npx tsx src/main.ts shots [本数] [必ず入れる id,...]   品質の判定用に再生して撮り、Downloads に判定のページを作る`
+  npx tsx src/main.ts shots [本数] [必ず入れる id,...]   品質の判定用に再生して撮り、Downloads に判定のページを作る
+  npx tsx src/main.ts clips [本数] [必ず入れる id,...]   同じく、静止画の代わりに 10 秒ずつ録画する`
 
 function counts(rows: readonly MovieRow[]): string {
 	const by = new Map<string, number>()
@@ -86,10 +87,11 @@ async function cmdRun(cfg: Config, log: Logger, redact: (s: string) => string): 
 }
 
 /** 品質の判定の基準づくり: ランダムに選んだ動画を再生して撮り、判定用のページを Downloads に作る。 */
-async function cmdShots(cfg: Config, log: Logger, args: readonly string[]): Promise<void> {
+async function cmdShots(cfg: Config, log: Logger, args: readonly string[], video: boolean): Promise<void> {
 	const count = Number(args[0] ?? 40)
 	const include = (args[1] ?? '').split(',').filter(Boolean)
-	const outDir = join(process.env.USERPROFILE ?? cfg.projectDir, 'Downloads', `javholic-quality-${new Date().toISOString().slice(0, 10)}`)
+	const name = `javholic-quality-${new Date().toISOString().slice(0, 10)}${video ? '-video' : ''}`
+	const outDir = join(process.env.USERPROFILE ?? cfg.projectDir, 'Downloads', name)
 	await withSite(cfg, log, async (site) => {
 		const rows = loadCatalog(cfg.csvPath)
 		const probe = rows[0]?.url
@@ -97,14 +99,14 @@ async function cmdShots(cfg: Config, log: Logger, args: readonly string[]): Prom
 		await site.ensureLoggedIn(probe)
 		const items = pickForReview(rows, count, include, Math.random)
 		log.info(`判定用に ${items.length} 本を撮ります → ${outDir}`)
-		const html = await captureForReview(site, cfg, log, items, outDir)
+		const html = video ? await recordForReview(site, log, items, outDir) : await captureForReview(site, cfg, log, items, outDir)
 		log.info(`判定用のページ: ${html}`)
 	})
 }
 
 async function main(): Promise<void> {
 	const cmd = process.argv[2]
-	if (!cmd || !['list', 'run', 'status', 'shots'].includes(cmd)) {
+	if (!cmd || !['list', 'run', 'status', 'shots', 'clips'].includes(cmd)) {
 		console.log(USAGE)
 		process.exitCode = cmd ? 2 : 0
 		return
@@ -116,7 +118,7 @@ async function main(): Promise<void> {
 		log = createLogger(cfg.logsDir, redact)
 		if (cmd === 'status') console.log(counts(loadCatalog(cfg.csvPath)))
 		else if (cmd === 'list') await cmdList(cfg, log)
-		else if (cmd === 'shots') await cmdShots(cfg, log, process.argv.slice(3))
+		else if (cmd === 'shots' || cmd === 'clips') await cmdShots(cfg, log, process.argv.slice(3), cmd === 'clips')
 		else await cmdRun(cfg, log, redact)
 	} catch (e) {
 		log.error(e instanceof Error ? (e.stack ?? e.message) : String(e))

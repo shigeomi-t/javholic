@@ -19,6 +19,10 @@ describe('loadConfig', () => {
 		expect(c.minSide).toBe(640)
 		expect(c.csvPath.endsWith('movies.csv')).toBe(true)
 	})
+	it('ブラウザのプロファイルは保存先 (HDD) ではなく LOCALAPPDATA (SSD) に置き、env で変えられる', () => {
+		expect(loadConfig({ ...ENV, LOCALAPPDATA: 'C:\\L' }).profileDir).toBe('C:\\L\\javholic\\browser-profile')
+		expect(loadConfig({ ...ENV, JAVHOLIC_PROFILE_DIR: 'D:\\p' }).profileDir).toBe('D:\\p')
+	})
 	it('必須の値が無ければ名前を挙げて止まる', () => {
 		const { JAVHOLIC_PASSWORD: _, ...rest } = ENV
 		expect(() => loadConfig(rest)).toThrow('JAVHOLIC_PASSWORD')

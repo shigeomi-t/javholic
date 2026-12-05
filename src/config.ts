@@ -58,7 +58,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		projectDir,
 		videosDir: required(env, 'JAVHOLIC_PATH_TO_SAVE_VIDEOS'),
 		csvPath: join(projectDir, 'movies.csv'),
-		profileDir: join(projectDir, 'browser-profile'),
+		// ブラウザのプロファイルは細かい書き込み (キャッシュ) が多いので SSD に置く。保存先の HDD (SMR) に置くと応答が止まり、USB ごと外れた (2026-12-05)
+		profileDir: env.JAVHOLIC_PROFILE_DIR?.trim() || join(env.LOCALAPPDATA ?? projectDir, 'javholic', 'browser-profile'),
 		downloadingDir: join(projectDir, '.downloading'),
 		logsDir: join(projectDir, 'logs'),
 		lockPath: join(projectDir, '.run.lock'),

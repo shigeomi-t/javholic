@@ -60,6 +60,20 @@ export function parseCategoryIds(html: string): Map<string, string> {
 	return map
 }
 
+/** ボタンの表記 (「ダウンロード 720 x 540 / 低」) から解像度を読む。書かれていなければ undefined。 */
+export function parseResolution(label: string): { width: number; height: number } | undefined {
+	const m = label.match(/(\d{2,5})\s*[x×]\s*(\d{2,5})/i)
+	return m ? { width: Number(m[1]), height: Number(m[2]) } : undefined
+}
+
+/**
+ * 解像度が低すぎて対象外か (純関数)。縦も横も maxExcludedSide 以下なら対象外。
+ * 解像度が書かれていない (undefined) ときは取る (利用者の決定 2026-12-05)。
+ */
+export function isLowResolution(res: { width: number; height: number } | undefined, maxExcludedSide: number): boolean {
+	return res !== undefined && res.width <= maxExcludedSide && res.height <= maxExcludedSide
+}
+
 /** 対象外のカテゴリーに当たるもの (無ければ空)。 */
 export function excludedBy(categories: readonly string[], excluded: readonly string[]): string[] {
 	return categories.filter((c) => excluded.includes(c))

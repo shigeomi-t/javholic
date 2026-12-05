@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { excludedBy, parseCategoryIds, parseListPage, parseMoviePage, parseTotalCount } from '../src/parse.js'
+import { excludedBy, isLowResolution, parseCategoryIds, parseListPage, parseMoviePage, parseResolution, parseTotalCount } from '../src/parse.js'
 
 // サイトの HTML の形を写した最小の例 (2026-12-05 に確かめた形)
 const LIST = `
@@ -76,5 +76,23 @@ describe('excludedBy', () => {
 	it('アニメ・リマスターに当たるものだけを返す', () => {
 		expect(excludedBy(['中出し', 'リマスター'], ['アニメ', 'リマスター'])).toEqual(['リマスター'])
 		expect(excludedBy(['中出し'], ['アニメ', 'リマスター'])).toEqual([])
+	})
+})
+
+describe('parseResolution / isLowResolution', () => {
+	it('ボタンの表記から幅と高さを読む (品質の語の有無によらない)', () => {
+		expect(parseResolution('ダウンロード 720 x 540 / 低')).toEqual({ width: 720, height: 540 })
+		expect(parseResolution('ダウンロード 1620 x 1080 / AIリマスター')).toEqual({ width: 1620, height: 1080 })
+		expect(parseResolution('ダウンロード 720 x 480')).toEqual({ width: 720, height: 480 })
+		expect(parseResolution('ダウンロード')).toBeUndefined()
+	})
+	it('縦も横も 640 以下なら対象外、どちらかが 640 を超えれば取る、表記なしは取る', () => {
+		expect(isLowResolution({ width: 640, height: 480 }, 640)).toBe(true)
+		expect(isLowResolution({ width: 480, height: 360 }, 640)).toBe(true)
+		expect(isLowResolution({ width: 640, height: 640 }, 640)).toBe(true)
+		expect(isLowResolution({ width: 641, height: 360 }, 640)).toBe(false)
+		expect(isLowResolution({ width: 360, height: 720 }, 640)).toBe(false)
+		expect(isLowResolution({ width: 720, height: 404 }, 640)).toBe(false)
+		expect(isLowResolution(undefined, 640)).toBe(false)
 	})
 })

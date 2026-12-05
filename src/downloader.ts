@@ -4,7 +4,7 @@ import type { Config } from './config.js'
 import type { Logger } from './log.js'
 import { DownloadRefused, type Site } from './site.js'
 import { bytesOnJstDay, nextCandidate, persistCatalog, updateRow, type MovieRow } from './catalog.js'
-import { excludedBy } from './parse.js'
+import { excludedBy, isLowResolution, parseResolution } from './parse.js'
 
 /** 続けて失敗したらその日はやめる回数 (サインイン切れ・回線の不調で全件を failed にしないため)。 */
 const MAX_CONSECUTIVE_FAILURES = 3
@@ -73,6 +73,13 @@ async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 	}
 	const best = movie.downloads[0]
 	if (!best) throw new Error('ダウンロードのボタンがありません')
+	const res = parseResolution(best.label)
+	if (isLowResolution(res, cfg.maxExcludedSide)) {
+		const size = `${res!.width}x${res!.height}`
+		await save(ctx, row.id, { title: movie.title, categories, status: 'skipped', reason: `解像度が低い (${size})` })
+		log.info(`対象外 ${row.id}: 解像度が低い (${size})`)
+		return { kind: 'skipped' }
+	}
 	const info = await site.head(best.href)
 	if (REFUSAL_STATUSES.has(info.status)) return { kind: 'stop', reason: `サイトが拒否しました (HTTP ${info.status}、1 日の上限の可能性)` }
 	if (info.status >= 400) throw new Error(`ファイルを問い合わせると HTTP ${info.status}`)

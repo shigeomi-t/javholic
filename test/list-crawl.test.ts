@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { crawlList, looksIncomplete, markExcluded, updateCatalog, type ListSource } from '../src/list-crawl.js'
+import { crawlList, looksIncomplete, markExcluded, releaseCategories, updateCatalog, type ListSource } from '../src/list-crawl.js'
 import { mergeFound, updateRow } from '../src/catalog.js'
 import { loadConfig } from '../src/config.js'
 import type { Logger } from '../src/log.js'
@@ -89,5 +89,18 @@ describe('markExcluded', () => {
 		const r = await markExcluded(site, cfg, quiet, base)
 		expect(r.rows).toEqual(base)
 		expect(r.changed).toEqual([])
+	})
+})
+
+describe('releaseCategories', () => {
+	const base = mergeFound([], ['1', '2', '3', '4'].map((id) => ({ id, url: `${ORIGIN}/movie/${id}` })), 'T', false).rows
+	it('除外をやめたカテゴリーの行だけを未取得に戻す', () => {
+		let rows = updateRow(base, '1', { status: 'skipped', reason: 'カテゴリー:リマスター' })
+		rows = updateRow(rows, '2', { status: 'skipped', reason: 'カテゴリー:アニメ' })
+		rows = updateRow(rows, '3', { status: 'skipped', reason: '解像度が低い (640x480)' })
+		rows = updateRow(rows, '4', { status: 'skipped', reason: 'カテゴリー:アニメ/リマスター' })
+		const r = releaseCategories(rows, ['アニメ'], 'NOW')
+		expect(r.rows.map((x) => [x.id, x.status])).toEqual([['1', 'pending'], ['2', 'skipped'], ['3', 'skipped'], ['4', 'skipped']])
+		expect(r.changed.map((x) => x.id)).toEqual(['1'])
 	})
 })

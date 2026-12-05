@@ -69,13 +69,32 @@ export async function updateCatalog(src: ListSource, cfg: Config, log: Logger, r
 }
 
 /**
+ * 除外のカテゴリーから外れたカテゴリー (例: リマスター) で対象外にしていた行を未取得に戻す (純関数)。
+ * 動画ページで個別に除いた行 (理由が今のカテゴリーに当たるもの) と、解像度・大きさで除いた行は戻さない。
+ */
+export function releaseCategories(rows: readonly MovieRow[], excluded: readonly string[], now: string): { rows: MovieRow[]; changed: MovieRow[] } {
+	const changed: MovieRow[] = []
+	const next = rows.map((r) => {
+		if (r.status !== 'skipped' || !r.reason.startsWith('カテゴリー:')) return r
+		const names = r.reason.slice('カテゴリー:'.length).split('/')
+		if (names.some((n) => excluded.includes(n))) return r
+		const row: MovieRow = { ...r, status: 'pending', reason: '', updatedAt: now }
+		changed.push(row)
+		return row
+	})
+	return { rows: next, changed }
+}
+
+/**
  * 対象外のカテゴリーの一覧を読み、まだ取っていない行を skipped にする。
  * 既に対象外にした動画だけのページまで来たら止める (毎日の負荷を抑える。漏れは動画ページで個別に除く)。
  * 読み取りの失敗は警告にして続ける (動画ページの個別の判定があるので、取得そのものは止めない)。
  */
 export async function markExcluded(src: ListSource, cfg: Config, log: Logger, rows: MovieRow[]): Promise<{ rows: MovieRow[]; changed: MovieRow[] }> {
-	let next = rows
-	const changed: MovieRow[] = []
+	const released = releaseCategories(rows, cfg.excludedCategories, new Date().toISOString())
+	if (released.changed.length > 0) log.info(`除外をやめたカテゴリーの ${released.changed.length} 件を未取得に戻しました`)
+	let next = released.rows
+	const changed: MovieRow[] = [...released.changed]
 	try {
 		const ids = parseCategoryIds(await src.getHtml(cfg.listUrl))
 		for (const name of cfg.excludedCategories) {

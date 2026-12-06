@@ -24,7 +24,7 @@ npx tsx src/main.ts list|run|status
 | `src/downloader.ts` | 1 日分の取得 (上限・拒否で終える、連続 3 失敗でやめる) |
 | `src/player.ts` / `src/shots.ts` | 会員のプレイヤー (JW Player) での再生と撮影・判定用のページ |
 | `src/main.ts` | コマンドの入口・二重起動の防止 |
-| `scripts/register-task.ps1` | 毎日 2:00 のタスクの登録 / 削除 (`-Remove`) |
+| `scripts/register-task.ps1` | 毎日 5:10 のタスクの登録 / 削除 (`-Remove`) |
 
 ## 守ること
 

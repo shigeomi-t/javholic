@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import type { Config } from './config.js'
 import type { Logger } from './log.js'
 import { DownloadRefused, type Site } from './site.js'
-import { bytesOnJstDay, nextCandidate, persistCatalog, updateRow, type MovieRow } from './catalog.js'
+import { bytesOnJstDay, nextCandidate, type MovieRow } from './catalog.js'
+import type { Store } from './store.js'
 import { excludedBy, isLowResolution, parseResolution } from './parse.js'
 import { judgeQuality, type QualityScorer } from './quality.js'
 import { applyScore } from './precheck.js'
@@ -43,14 +44,12 @@ function moveFile(from: string, to: string): void {
 	}
 }
 
-type Ctx = { site: Site; cfg: Config; log: Logger; rows: MovieRow[]; redact: (s: string) => string; scorer?: QualityScorer }
+type Ctx = { site: Site; cfg: Config; log: Logger; store: Store; rows: MovieRow[]; redact: (s: string) => string; scorer?: QualityScorer }
 
-/** 1 行を変えて保存する。CSV が開かれていて保存できなくても journal に残る。 */
+/** 1 行の変えた項目だけを DB に書き、手元の一覧を DB から読み直す (別のプロセスの変更も取り込む)。 */
 async function save(ctx: Ctx, id: string, patch: Partial<MovieRow>): Promise<void> {
-	ctx.rows = updateRow(ctx.rows, id, { ...patch, updatedAt: new Date().toISOString() })
-	const row = ctx.rows.find((r) => r.id === id)
-	const ok = await persistCatalog(ctx.cfg.csvPath, ctx.rows, row ? [row] : [])
-	if (!ok) ctx.log.warn('movies.csv を保存できませんでした (開いていませんか)。記録は movies.journal.jsonl に残し、次に保存できたときに入れます')
+	ctx.store.patch(id, { ...patch, updatedAt: new Date().toISOString() })
+	ctx.rows = ctx.store.all()
 }
 
 type Outcome = { kind: 'downloaded'; bytes: number } | { kind: 'skipped' } | { kind: 'stop'; reason: string }
@@ -128,13 +127,15 @@ async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 }
 
 /** 未取得のものを 1 本ずつ取り、1 日の上限に当たったらその日は終える。 */
-export async function downloadDay(site: Site, cfg: Config, log: Logger, rows: MovieRow[], redact: (s: string) => string, scorer?: QualityScorer): Promise<{ rows: MovieRow[]; result: DayResult }> {
-	const ctx: Ctx = { site, cfg, log, rows, redact, ...(scorer ? { scorer } : {}) }
+export async function downloadDay(site: Site, cfg: Config, log: Logger, store: Store, redact: (s: string) => string, scorer?: QualityScorer): Promise<{ rows: MovieRow[]; result: DayResult }> {
+	const ctx: Ctx = { site, cfg, log, store, rows: store.all(), redact, ...(scorer ? { scorer } : {}) }
 	const result: DayResult = { downloaded: 0, bytes: 0, skipped: 0, failed: 0, stopReason: '未取得の動画がありません' }
 	const triedToday = new Set<string>()
 	/** 続けて失敗した行と、失敗する前の状態 (連続で止めたら戻す)。 */
 	let streak: MovieRow[] = []
 	for (;;) {
+		// 1 本ごとに DB から読み直す (事前チェックが別のプロセスで対象外にした行を取らない)
+		ctx.rows = store.all()
 		const row = nextCandidate(ctx.rows, cfg.maxAttempts, triedToday)
 		if (!row) break
 		triedToday.add(row.id)

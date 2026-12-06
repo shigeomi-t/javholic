@@ -26,7 +26,13 @@ export class QualityScorer {
 	private readonly pending = new Map<string, Pending>()
 	private ready: Promise<void>
 
+	/** 判定のプロセスのエラー出力の最後 (落ちたときの理由をログに残すため)。 */
+	private stderrTail = ''
+
 	private constructor(private readonly proc: ChildProcessWithoutNullStreams) {
+		proc.stderr.on('data', (d: Buffer) => {
+			this.stderrTail = (this.stderrTail + d.toString('utf8')).slice(-600)
+		})
 		const rl = createInterface({ input: proc.stdout })
 		this.ready = new Promise((resolve, reject) => {
 			const timer = setTimeout(() => reject(new Error('品質の判定の準備が時間内に終わりませんでした')), READY_TIMEOUT_MS)
@@ -51,7 +57,7 @@ export class QualityScorer {
 			})
 			proc.on('exit', (code) => {
 				clearTimeout(timer)
-				const err = new Error(`品質の判定のプロセスが終了しました (code ${code})`)
+				const err = new Error(`品質の判定のプロセスが終了しました (code ${code}): ${this.stderrTail.trim().split(/\r?\n/).slice(-3).join(' / ')}`)
 				reject(err)
 				for (const p of this.pending.values()) p.reject(err)
 				this.pending.clear()
@@ -61,8 +67,10 @@ export class QualityScorer {
 
 	static start(pythonExe: string, script: string): QualityScorer {
 		const proc = spawn(pythonExe, ['-I', script], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
-		proc.stderr.resume() // ライブラリの警告は捨てる (詰まらせない)
-		return new QualityScorer(proc)
+		const scorer = new QualityScorer(proc)
+		// 待つ人がいない間に落ちても、プロセスごと黙って終わらない (score() を呼んだときに理由が出る)
+		scorer.ready.catch(() => undefined)
+		return scorer
 	}
 
 	async score(id: string, images: readonly string[]): Promise<number> {

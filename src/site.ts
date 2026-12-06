@@ -1,6 +1,6 @@
 import { chromium, type BrowserContext, type Download, type Page } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
-import type { Config } from './config.js'
+import type { Config, JobKind } from './config.js'
 import { parseMoviePage, type MoviePage } from './parse.js'
 import { captureFrames, recordClips, type Clip, type Shot } from './player.js'
 
@@ -22,10 +22,11 @@ export class Site {
 		private readonly cfg: Config,
 	) {}
 
-	static async open(cfg: Config): Promise<Site> {
-		mkdirSync(cfg.profileDir, { recursive: true })
+	static async open(cfg: Config, kind: JobKind = 'download'): Promise<Site> {
+		const profileDir = cfg.profileDir(kind)
+		mkdirSync(profileDir, { recursive: true })
 		mkdirSync(cfg.downloadingDir, { recursive: true })
-		const ctx = await chromium.launchPersistentContext(cfg.profileDir, {
+		const ctx = await chromium.launchPersistentContext(profileDir, {
 			channel: 'chrome',
 			headless: cfg.headless,
 			acceptDownloads: true,

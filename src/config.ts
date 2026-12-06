@@ -17,6 +17,12 @@ const DEFAULT_QUALITY_THRESHOLD = -0.01
 /** 縦も横もこの値未満の動画は対象外 (480x360 など。640x480 は取る)。 */
 const DEFAULT_MIN_SIDE = 640
 
+/** コマンドの種類 (ロックとブラウザのプロファイルを分ける単位)。 */
+export type JobKind = 'download' | 'precheck' | 'review'
+
+/** DB の既定の置き場 (利用者の決定 2026-12-06: D: の SSD)。 */
+const DEFAULT_DB_PATH = 'D:\\javholic\\movies.db'
+
 export type Config = {
 	email: string
 	password: string
@@ -24,11 +30,16 @@ export type Config = {
 	listUrl: string
 	projectDir: string
 	videosDir: string
+	/** 正本の DB (SQLite)。保存先の HDD ではなく SSD に置く。 */
+	dbPath: string
+	/** 閲覧用の CSV の写し (各コマンドの終わりに書き出す。書き換えても DB には反映されない)。 */
 	csvPath: string
-	profileDir: string
+	/** ブラウザのプロファイル (コマンドの種類ごと。同じプロファイルは 2 つのプロセスで同時に開けない)。 */
+	profileDir: (kind: JobKind) => string
 	downloadingDir: string
 	logsDir: string
-	lockPath: string
+	/** 二重起動の防止のロック (コマンドの種類ごと。種類が違えば同時に動ける)。 */
+	lockPath: (kind: JobKind) => string
 	dailyLimitBytes: number
 	requestIntervalMs: number
 	downloadTimeoutMs: number
@@ -75,12 +86,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		listUrl: required(env, 'JAVHOLIC_LIST_URL'),
 		projectDir,
 		videosDir: required(env, 'JAVHOLIC_PATH_TO_SAVE_VIDEOS'),
+		dbPath: env.JAVHOLIC_DB_PATH?.trim() || DEFAULT_DB_PATH,
 		csvPath: join(projectDir, 'movies.csv'),
 		// ブラウザのプロファイルは細かい書き込み (キャッシュ) が多いので SSD に置く。保存先の HDD (SMR) に置くと応答が止まり、USB ごと外れた (2026-12-05)
-		profileDir: env.JAVHOLIC_PROFILE_DIR?.trim() || join(local, 'javholic', 'browser-profile'),
+		profileDir: (kind) => {
+			const base = env.JAVHOLIC_PROFILE_DIR?.trim() || join(local, 'javholic', 'browser-profile')
+			return kind === 'download' ? base : `${base}-${kind}`
+		},
 		downloadingDir: join(projectDir, '.downloading'),
 		logsDir: join(projectDir, 'logs'),
-		lockPath: join(projectDir, '.run.lock'),
+		lockPath: (kind) => join(projectDir, kind === 'download' ? '.run.lock' : `.${kind}.lock`),
 		dailyLimitBytes: positiveInt(env, 'JAVHOLIC_DAILY_LIMIT_BYTES', DEFAULT_DAILY_LIMIT_BYTES),
 		requestIntervalMs: positiveInt(env, 'JAVHOLIC_REQUEST_INTERVAL_MS', DEFAULT_REQUEST_INTERVAL_MS),
 		downloadTimeoutMs: positiveInt(env, 'JAVHOLIC_DOWNLOAD_TIMEOUT_MS', DEFAULT_DOWNLOAD_TIMEOUT_MS),

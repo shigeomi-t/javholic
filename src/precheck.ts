@@ -1,11 +1,12 @@
 import type { Config } from './config.js'
 import type { Logger } from './log.js'
 import type { Site } from './site.js'
-import { persistCatalog, updateRow, type MovieRow } from './catalog.js'
+import type { MovieRow } from './catalog.js'
+import type { Store } from './store.js'
 import { isLowQuality, judgeQuality, type QualityScorer } from './quality.js'
 
-/** CSV へまとめて保存する本数 (保存先の HDD に 1 本ごとに 2 MB を書き直さないため)。 */
-const SAVE_EVERY = 25
+/** 進み具合をログに出す間隔 (本)。 */
+const LOG_EVERY = 25
 /** 続けてこの本数だけ判定に失敗したら、サインインし直してから続ける。2 回目で止める。 */
 const MAX_CONSECUTIVE_FAILURES = 5
 /** 同時に判定するタブの数の上限 (サイトへの負荷を抑える)。 */
@@ -42,33 +43,22 @@ export function applyScore(row: MovieRow, score: number, threshold: number, skip
 }
 
 /**
- * 事前チェック: 選んだ動画を再生して静止画を撮り、品質の点数を付ける。Ctrl+C でも途中まで保存する。
+ * 事前チェック: 選んだ動画を再生して静止画を撮り、品質の点数を付ける。Ctrl+C でも判定中の分を終えて止まる。
  * concurrency 本のタブで並べて判定する (サインインは同じブラウザで共有、CLIP の判定は 1 つのプロセスが順に行う)。
+ * 結果は 1 本ごとに DB に書く。対象外にするのは、その時点でまだ未ダウンロードの行だけ
+ * (別のプロセスのダウンロードが先に取った行を対象外に戻さない)。
  */
-export async function precheck(site: Site, scorer: QualityScorer, cfg: Config, log: Logger, rows: MovieRow[], opts: PrecheckOptions): Promise<MovieRow[]> {
-	const targets = precheckTargets(rows, opts)
+export async function precheck(site: Site, scorer: QualityScorer, store: Store, cfg: Config, log: Logger, opts: PrecheckOptions): Promise<void> {
+	const targets = precheckTargets(store.all(), opts)
 	const concurrency = Math.max(1, Math.min(opts.concurrency ?? 1, MAX_CONCURRENCY))
 	log.info(`品質の事前チェック: ${targets.length} 本、${concurrency} 並列 (しきい値 ${cfg.qualityThreshold}、${opts.skipLow ? '低いものは対象外にする' : '点数だけ記録'})`)
-	let current = rows
-	let changed: MovieRow[] = []
 	let stop = false
 	let fatal: Error | undefined
 	const onSigint = () => {
 		stop = true
-		log.warn('止める指示を受けました。判定中の分を終えたら保存して終わります')
+		log.warn('止める指示を受けました。判定中の分を終えたら終わります')
 	}
 	process.once('SIGINT', onSigint)
-	// 保存は 1 つずつ (並列の作業者が同時に CSV を書かない)
-	let saving: Promise<void> = Promise.resolve()
-	const flush = () => {
-		saving = saving.then(async () => {
-			if (changed.length === 0) return
-			const batch = changed
-			changed = []
-			if (!(await persistCatalog(cfg.csvPath, current, batch))) log.warn('movies.csv を保存できませんでした。変更は movies.journal.jsonl に残します')
-		})
-		return saving
-	}
 	const started = Date.now()
 	let done = 0
 	let low = 0
@@ -102,19 +92,30 @@ export async function precheck(site: Site, scorer: QualityScorer, cfg: Config, l
 		queue.unshift(...retry)
 	}
 
+	/** いまの DB の行で、まだ判定する意味があるか (別のプロセスが取った・判定した行は飛ばす)。 */
+	const stillTarget = (id: string): MovieRow | undefined => {
+		const fresh = store.get(id)
+		if (!fresh) return undefined
+		if (opts.ids) return fresh
+		return fresh.status === 'pending' && fresh.qualityScore === null ? fresh : undefined
+	}
+
 	const worker = async () => {
 		const page = await site.newPage()
 		try {
 			while (!stop) {
 				if (relogin) await relogin.catch(() => undefined)
-				const row = queue.shift()
-				if (!row) break
+				const next = queue.shift()
+				if (!next) break
+				const row = stillTarget(next.id)
+				if (!row) continue
 				try {
 					const score = await judgeQuality(site, scorer, row.id, row.url, cfg.stillsDir, page)
-					const next = applyScore(row, score, cfg.qualityThreshold, opts.skipLow, new Date().toISOString())
-					if (next.status === 'skipped' && row.status !== 'skipped') low++
-					current = updateRow(current, row.id, next)
-					changed.push(next)
+					const judged = applyScore(row, score, cfg.qualityThreshold, opts.skipLow, new Date().toISOString())
+					store.patch(row.id, { qualityScore: score, updatedAt: judged.updatedAt })
+					if (judged.status === 'skipped' && row.status !== 'skipped') {
+						if (store.patch(row.id, { status: 'skipped', reason: judged.reason }, ['pending', 'failed'])) low++
+					}
 					failures = 0
 					failedStreak = []
 					relogged = false
@@ -123,8 +124,7 @@ export async function precheck(site: Site, scorer: QualityScorer, cfg: Config, l
 					await onFailure(row, e)
 					continue
 				}
-				if (done % SAVE_EVERY === 0) {
-					await flush()
+				if (done % LOG_EVERY === 0) {
 					const perVideo = (Date.now() - started) / done / 1000
 					const etaH = ((targets.length - done) * perVideo) / 3600
 					log.info(`判定 ${done}/${targets.length} 本 (低い ${low} 本、1 本あたり ${perVideo.toFixed(1)} 秒、残り約 ${etaH.toFixed(1)} 時間)`)
@@ -138,10 +138,8 @@ export async function precheck(site: Site, scorer: QualityScorer, cfg: Config, l
 	try {
 		await Promise.all(Array.from({ length: concurrency }, () => worker()))
 	} finally {
-		await flush()
 		process.off('SIGINT', onSigint)
 	}
 	if (fatal) throw fatal
 	log.info(`品質の事前チェックを終えました: 判定 ${done} 本、対象外にした ${low} 本`)
-	return current
 }

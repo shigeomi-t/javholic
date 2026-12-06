@@ -2,13 +2,13 @@
 
 会員の正規のダウンロードの機能で、JAVHOLIC の動画を毎日自動で取得する個人用の道具 (個人の視聴のため)。
 
-毎日 2:00 に起動して、次を行う。
+毎日 5:10 に起動して、次を行う (サイトの 1 日は日本時間 5:00 で区切られる)。
 
 1. 一覧 (`/movie/list`) の先頭から新着を確かめ、CSV に無い動画を足す
 2. 「アニメ」「リマスター」の動画を対象外にする
 3. 未取得の動画を一覧の順 (新しい順) に 1 本ずつ、動画ページの左端 (いちばん画質の良い) ボタンで取得する。ボタンの表記の解像度が縦も横も 640 未満 (480x360 など) の動画は取らずに対象外にする (640x480 は取る。表記が無ければ取る)
 4. 品質の点数がまだ無い動画は、取る前に会員のプレイヤーで 6 か所の静止画を撮って CLIP で判定し、古い映像の質感が強いもの (点数 ≥ -0.010) を対象外にする
-5. JST のその日の取得量に次の動画を足すと 5 GB を超えるとき、またはサイトが拒否したとき、その日は終える
+5. 今日 (日本時間 5:00 から) の取得量が 5 GB に届いたら、その日は終える。届いていなければ次の 1 本を始める (最後の 1 本で 5 GB を超えてよい = サイトの規則)。サイトが「一日の転送量に達した」と出したときも終える
 
 ## 準備
 
@@ -16,12 +16,12 @@
 npm ci
 copy .env.example .env   # 値を書く (.env は git に入れない)
 npx tsx src/main.ts list # 全動画の URL の一覧を作る (初回、10 分ほど)
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-task.ps1   # 毎日 2:00 の実行を登録
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-task.ps1   # 毎日 5:10 の実行を登録
 ```
 
 - 必要なもの: Node.js 24、Google Chrome (`C:\Program Files\Google\Chrome`)、品質の判定の Python (`powershell -File scripts\setup-quality.ps1` で `%LOCALAPPDATA%\javholic\clip-venv` に作る。NVIDIA の GPU があれば使う)。
 - サインインの状態は `%LOCALAPPDATA%\javholic\browser-profile` (SSD) に残る。保存先の HDD には置かない (キャッシュの細かい書き込みで SMR の HDD が止まり、USB ごと外れたため)。切れていれば `.env` の値で自動でサインインし直す。
-- タスクは「ユーザーがサインインしているときだけ」動く。2:00 に PC が止まっていれば、次に起動したときに動く。
+- タスクは「ユーザーがサインインしているときだけ」動く。起動の時刻に PC が止まっていれば、次に起動したときに動く。
 
 ## コマンド
 

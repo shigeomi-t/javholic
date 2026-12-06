@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import type { Page } from 'playwright-core'
 import type { Site } from './site.js'
 
 /**
@@ -83,11 +84,11 @@ export class QualityScorer {
 }
 
 /** 会員のプレイヤーで散らした位置の静止画を撮り、点数を出す。静止画は判定の後に消す。 */
-export async function judgeQuality(site: Site, scorer: QualityScorer, id: string, url: string, tmpRoot: string): Promise<number> {
+export async function judgeQuality(site: Site, scorer: QualityScorer, id: string, url: string, tmpRoot: string, page?: Page): Promise<number> {
 	const dir = join(tmpRoot, id)
 	mkdirSync(dir, { recursive: true })
 	try {
-		const shots = await site.captureFrames(url, QUALITY_POSITIONS)
+		const shots = await site.captureFrames(url, QUALITY_POSITIONS, ...(page ? [page] : []))
 		const files = shots.map((s, i) => {
 			const f = join(dir, `${i}.png`)
 			writeFileSync(f, s.png)

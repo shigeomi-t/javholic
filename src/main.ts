@@ -19,7 +19,7 @@ const USAGE = `使い方:
   npx tsx src/main.ts shots [本数] [必ず入れる id,...]   品質の判定用に再生して撮り、Downloads に判定のページを作る
   npx tsx src/main.ts clips [本数] [必ず入れる id,...]   同じく、静止画の代わりに 10 秒ずつ録画する (mp4)
   npx tsx src/main.ts to-mp4 <判定用のフォルダ>        そのフォルダの webm の録画を mp4 にし、ページの参照も直す
-  npx tsx src/main.ts precheck [--ids a,b] [--limit N] [--score-only]   品質の事前チェック (静止画 6 枚 → CLIP の点数、低ければ対象外)`
+  npx tsx src/main.ts precheck [--ids a,b] [--limit N] [--score-only] [--concurrency 1-4]   品質の事前チェック (静止画 6 枚 → CLIP の点数、低ければ対象外)`
 
 function counts(rows: readonly MovieRow[]): string {
 	const by = new Map<string, number>()
@@ -118,6 +118,7 @@ async function cmdPrecheck(cfg: Config, log: Logger, args: readonly string[]): P
 	}
 	const ids = value('--ids')?.split(',').filter(Boolean)
 	const limit = value('--limit') !== undefined ? Number(value('--limit')) : undefined
+	const concurrency = value('--concurrency') !== undefined ? Number(value('--concurrency')) : 1
 	await withSite(cfg, log, async (site) => {
 		const rows = loadCatalog(cfg.csvPath)
 		const probe = rows[0]?.url
@@ -126,7 +127,7 @@ async function cmdPrecheck(cfg: Config, log: Logger, args: readonly string[]): P
 		const scorer = QualityScorer.start(cfg.pythonExe, cfg.qualityScript)
 		try {
 			const out = await precheck(site, scorer, cfg, log, rows, {
-				...(ids ? { ids } : {}), ...(limit !== undefined ? { limit } : {}), skipLow: !args.includes('--score-only'),
+				...(ids ? { ids } : {}), ...(limit !== undefined ? { limit } : {}), skipLow: !args.includes('--score-only'), concurrency,
 			})
 			log.info(counts(out))
 		} finally {

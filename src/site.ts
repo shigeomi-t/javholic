@@ -122,10 +122,18 @@ export class Site {
 		return { tempPath: path, suggested: dl.suggestedFilename() }
 	}
 
-	/** 本編を会員のプレイヤーで再生し、位置 (0〜1) ごとに 1 枚ずつ撮る (`player.ts`)。 */
-	async captureFrames(movieUrl: string, positions: readonly number[]): Promise<Shot[]> {
+	/**
+	 * 本編を会員のプレイヤーで再生し、位置 (0〜1) ごとに 1 枚ずつ撮る (`player.ts`)。
+	 * page を渡せばそのタブで撮る (並列の判定。サインインは同じブラウザなので共有)。
+	 */
+	async captureFrames(movieUrl: string, positions: readonly number[], page: Page = this.page): Promise<Shot[]> {
 		await this.pace()
-		return captureFrames(this.page, movieUrl, positions)
+		return captureFrames(page, movieUrl, positions)
+	}
+
+	/** 並列の判定のための新しいタブ。 */
+	async newPage(): Promise<Page> {
+		return this.ctx.newPage()
 	}
 
 	/** 本編を会員のプレイヤーで再生し、位置ごとに seconds 秒ずつ録る (`player.ts`)。 */

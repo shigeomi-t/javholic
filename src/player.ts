@@ -50,7 +50,11 @@ async function grab(page: Page, position: number, duration: number): Promise<{ d
 		const start = v.currentTime
 		while (Date.now() < until && (v.readyState < 3 || v.currentTime < start + 0.5)) await new Promise((r) => setTimeout(r, 100))
 		jw.pause()
-		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+		// 裏のタブでは描画が間引かれて rAF が来ないことがあるので、上限を付けて待つ
+		await Promise.race([
+			new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+			new Promise((r) => setTimeout(r, 300)),
+		])
 		const quality = jw.getVisualQuality?.()?.level?.label ?? ''
 		const c = document.createElement('canvas')
 		c.width = v.videoWidth

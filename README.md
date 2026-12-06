@@ -39,14 +39,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-task.ps1   
 
 | パス | 中身 |
 |---|---|
-| `movies.csv` | 全動画の一覧と状態 (BOM 付き UTF-8。Excel で開ける) |
+| `movies.csv` | 閲覧用の写し (各コマンドの終わりに DB から書き出す。BOM 付き UTF-8。書き換えても DB には反映されない) |
 | `logs/<JST の日付>.log` | 実行のログ |
 | `.downloading/` | 書きかけのファイル (次の実行の最初に消す) |
 | `.run.lock` | 二重起動の防止 |
 
 取得した動画は `JAVHOLIC_PATH_TO_SAVE_VIDEOS` に、サイトのファイル名 (`<id>-sd.mp4` など) で置く。
 
-## movies.csv の列
+## 一覧と状態の正本 (SQLite)
+
+正本は `D:\javholic\movies.db` (SQLite、WAL。`JAVHOLIC_DB_PATH` で変えられる)。保存先の HDD には置かない (細かい書き込みで SMR の HDD が止まるため)。事前チェックとダウンロードは別のプロセスで同時に動かせる (ロックとブラウザのプロファイルはコマンドの種類ごと)。初めて起動したとき、DB が空で `movies.csv` があれば 1 回だけ取り込む。
+
+## movies.csv (閲覧用) の列
 
 先頭の 8 列が見る項目、後ろは管理用。
 
@@ -62,5 +66,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-task.ps1   
 | `ダウンロード時間(分)` | 小数 1 桁 |
 | `id`・`理由`・`試行回数`・`最後のエラー`・`一覧の順`・`見つけた日時`・`更新日時`・`ダウンロード日時` | 管理用 (`一覧の順` が小さいほど新しく、この順に取る。`ダウンロード日時` は JST の 1 日の上限の計算に使う) |
 
-- 取り直したい動画は `ダウンロードステータス` を `未ダウンロード`、`試行回数` を `0` に書き換える (Excel で保存するときは CSV UTF-8 のまま)。
+- 取り直したい動画は DB の `status` を `pending`、`attempts` を `0` に書き換える (例: `sqlite3 D:\javholic\movies.db "UPDATE movies SET status='pending', attempts=0 WHERE id='100483'"`)。CSV を書き換えても反映されない。
 - 列は見出しの名前で読むので、並びを変えても読める。

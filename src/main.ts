@@ -9,6 +9,8 @@ import { markExcluded, updateCatalog } from './list-crawl.js'
 import { downloadDay } from './downloader.js'
 import { captureForReview, pickForReview, recordForReview } from './shots.js'
 import { convertReviewDirToMp4 } from './media.js'
+import { QualityScorer } from './quality.js'
+import { precheck } from './precheck.js'
 
 const USAGE = `使い方:
   npx tsx src/main.ts list     全動画の URL の一覧を作る (CSV に無いものを足す・対象外のカテゴリーを除く)
@@ -16,7 +18,8 @@ const USAGE = `使い方:
   npx tsx src/main.ts status   CSV の状態の件数を出す
   npx tsx src/main.ts shots [本数] [必ず入れる id,...]   品質の判定用に再生して撮り、Downloads に判定のページを作る
   npx tsx src/main.ts clips [本数] [必ず入れる id,...]   同じく、静止画の代わりに 10 秒ずつ録画する (mp4)
-  npx tsx src/main.ts to-mp4 <判定用のフォルダ>        そのフォルダの webm の録画を mp4 にし、ページの参照も直す`
+  npx tsx src/main.ts to-mp4 <判定用のフォルダ>        そのフォルダの webm の録画を mp4 にし、ページの参照も直す
+  npx tsx src/main.ts precheck [--ids a,b] [--limit N] [--score-only]   品質の事前チェック (静止画 6 枚 → CLIP の点数、低ければ対象外)`
 
 function counts(rows: readonly MovieRow[]): string {
 	const by = new Map<string, number>()
@@ -81,7 +84,8 @@ async function cmdRun(cfg: Config, log: Logger, redact: (s: string) => string): 
 		const probe = rows[0]?.url
 		if (!probe) throw new Error('一覧が空です')
 		await site.ensureLoggedIn(probe)
-		const day = await downloadDay(site, cfg, log, rows, redact)
+		const scorer = QualityScorer.start(cfg.pythonExe, cfg.qualityScript)
+		const day = await downloadDay(site, cfg, log, rows, redact, scorer).finally(() => scorer.close())
 		const r = day.result
 		log.info(`今日の結果: 取得 ${r.downloaded} 本 (${(r.bytes / 1e9).toFixed(2)} GB)、対象外 ${r.skipped}、失敗 ${r.failed}。終えた理由: ${r.stopReason}`)
 		log.info(counts(day.rows))
@@ -106,9 +110,34 @@ async function cmdShots(cfg: Config, log: Logger, args: readonly string[], video
 	})
 }
 
+/** 品質の事前チェック: precheck [--ids a,b,...] [--limit N] [--score-only] */
+async function cmdPrecheck(cfg: Config, log: Logger, args: readonly string[]): Promise<void> {
+	const value = (name: string) => {
+		const i = args.indexOf(name)
+		return i >= 0 ? args[i + 1] : undefined
+	}
+	const ids = value('--ids')?.split(',').filter(Boolean)
+	const limit = value('--limit') !== undefined ? Number(value('--limit')) : undefined
+	await withSite(cfg, log, async (site) => {
+		const rows = loadCatalog(cfg.csvPath)
+		const probe = rows[0]?.url
+		if (!probe) throw new Error('一覧が空です')
+		await site.ensureLoggedIn(probe)
+		const scorer = QualityScorer.start(cfg.pythonExe, cfg.qualityScript)
+		try {
+			const out = await precheck(site, scorer, cfg, log, rows, {
+				...(ids ? { ids } : {}), ...(limit !== undefined ? { limit } : {}), skipLow: !args.includes('--score-only'),
+			})
+			log.info(counts(out))
+		} finally {
+			scorer.close()
+		}
+	})
+}
+
 async function main(): Promise<void> {
 	const cmd = process.argv[2]
-	if (!cmd || !['list', 'run', 'status', 'shots', 'clips', 'to-mp4'].includes(cmd)) {
+	if (!cmd || !['list', 'run', 'status', 'shots', 'clips', 'to-mp4', 'precheck'].includes(cmd)) {
 		console.log(USAGE)
 		process.exitCode = cmd ? 2 : 0
 		return
@@ -121,6 +150,7 @@ async function main(): Promise<void> {
 		if (cmd === 'status') console.log(counts(loadCatalog(cfg.csvPath)))
 		else if (cmd === 'to-mp4') log.info(`mp4 に変換した録画: ${convertReviewDirToMp4(process.argv[3] ?? '.')} 本`)
 		else if (cmd === 'list') await cmdList(cfg, log)
+		else if (cmd === 'precheck') await cmdPrecheck(cfg, log, process.argv.slice(3))
 		else if (cmd === 'shots' || cmd === 'clips') await cmdShots(cfg, log, process.argv.slice(3), cmd === 'clips')
 		else await cmdRun(cfg, log, redact)
 	} catch (e) {

@@ -18,6 +18,8 @@ export type MovieRow = {
 	bytes: number
 	/** ダウンロードにかかった分 (0 = まだ)。 */
 	durationMin: number
+	/** 品質の点数 (CLIP、大きいほど古い映像らしい)。null = まだ測っていない。 */
+	qualityScore: number | null
 	attempts: number
 	lastError: string
 	discoveredAt: string
@@ -29,7 +31,7 @@ export type MovieRow = {
 /** CSV の列。先頭の 8 列が利用者の見る項目、後ろは管理用。 */
 export const HEADER = [
 	'URL', '動画の名前', 'ファイル名', 'カテゴリ', 'ファイルサイズ(MB)', 'ダウンロード日', 'ダウンロードステータス', 'ダウンロード時間(分)',
-	'id', '理由', '試行回数', '最後のエラー', '一覧の順', '見つけた日時', '更新日時', 'ダウンロード日時',
+	'品質の点数', 'id', '理由', '試行回数', '最後のエラー', '一覧の順', '見つけた日時', '更新日時', 'ダウンロード日時',
 ] as const
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -46,13 +48,20 @@ function parseStatus(raw: string): Status {
 	return 'pending'
 }
 
+/** 空なら null (まだ測っていない)、数でなければ null。 */
+function parseScore(raw: string): number | null {
+	if (raw.trim() === '') return null
+	const n = Number(raw)
+	return Number.isFinite(n) ? n : null
+}
+
 const fixed1 = (n: number) => (n > 0 ? n.toFixed(1) : '')
 
 export function toCells(r: MovieRow): string[] {
 	return [
 		r.url, r.title, r.file, r.categories, fixed1(r.bytes / BYTES_PER_MB),
 		r.downloadedAt ? jstDate(Date.parse(r.downloadedAt)) : '', STATUS_LABEL[r.status], fixed1(r.durationMin),
-		r.id, r.reason, String(r.attempts), r.lastError, String(r.rank), r.discoveredAt, r.updatedAt, r.downloadedAt,
+		r.qualityScore === null ? '' : r.qualityScore.toFixed(5), r.id, r.reason, String(r.attempts), r.lastError, String(r.rank), r.discoveredAt, r.updatedAt, r.downloadedAt,
 	]
 }
 
@@ -80,6 +89,7 @@ export function rowReader(header: readonly string[]): (cells: readonly string[])
 			file: file.split(/[\\/]/).pop() ?? '',
 			bytes: legacyBytes ? Number(pick(c, 'bytes')) || 0 : Math.round((Number(pick(c, 'ファイルサイズ(MB)')) || 0) * BYTES_PER_MB),
 			durationMin: Number(pick(c, 'ダウンロード時間(分)')) || 0,
+			qualityScore: parseScore(pick(c, '品質の点数')),
 			attempts: Number(pick(c, '試行回数', 'attempts')) || 0,
 			lastError: pick(c, '最後のエラー', 'last_error'),
 			discoveredAt: pick(c, '見つけた日時', 'discovered_at'),

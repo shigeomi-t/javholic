@@ -5,6 +5,8 @@ import type { Logger } from './log.js'
 import { DownloadRefused, type Site } from './site.js'
 import { bytesOnJstDay, nextCandidate, persistCatalog, updateRow, type MovieRow } from './catalog.js'
 import { excludedBy, isLowResolution, parseResolution } from './parse.js'
+import { judgeQuality, type QualityScorer } from './quality.js'
+import { applyScore } from './precheck.js'
 
 /** 続けて失敗したらその日はやめる回数 (サインイン切れ・回線の不調で全件を failed にしないため)。 */
 const MAX_CONSECUTIVE_FAILURES = 3
@@ -41,7 +43,7 @@ function moveFile(from: string, to: string): void {
 	}
 }
 
-type Ctx = { site: Site; cfg: Config; log: Logger; rows: MovieRow[]; redact: (s: string) => string }
+type Ctx = { site: Site; cfg: Config; log: Logger; rows: MovieRow[]; redact: (s: string) => string; scorer?: QualityScorer }
 
 /** 1 行を変えて保存する。CSV が開かれていて保存できなくても journal に残る。 */
 async function save(ctx: Ctx, id: string, patch: Partial<MovieRow>): Promise<void> {
@@ -80,6 +82,15 @@ async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 		log.info(`対象外 ${row.id}: 解像度が低い (${size})`)
 		return { kind: 'skipped' }
 	}
+	if (ctx.scorer && row.qualityScore === null) {
+		const score = await judgeQuality(site, ctx.scorer, row.id, row.url, cfg.stillsDir)
+		const judged = applyScore({ ...row, title: movie.title, categories }, score, cfg.qualityThreshold, true, new Date().toISOString())
+		await save(ctx, row.id, judged)
+		if (judged.status === 'skipped') {
+			log.info(`対象外 ${row.id}: 品質が低い (点数 ${score.toFixed(4)})`)
+			return { kind: 'skipped' }
+		}
+	}
 	const info = await site.head(best.href)
 	if (REFUSAL_STATUSES.has(info.status)) return { kind: 'stop', reason: `サイトが拒否しました (HTTP ${info.status}、1 日の上限の可能性)` }
 	if (info.status >= 400) throw new Error(`ファイルを問い合わせると HTTP ${info.status}`)
@@ -117,8 +128,8 @@ async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 }
 
 /** 未取得のものを 1 本ずつ取り、1 日の上限に当たったらその日は終える。 */
-export async function downloadDay(site: Site, cfg: Config, log: Logger, rows: MovieRow[], redact: (s: string) => string): Promise<{ rows: MovieRow[]; result: DayResult }> {
-	const ctx: Ctx = { site, cfg, log, rows, redact }
+export async function downloadDay(site: Site, cfg: Config, log: Logger, rows: MovieRow[], redact: (s: string) => string, scorer?: QualityScorer): Promise<{ rows: MovieRow[]; result: DayResult }> {
+	const ctx: Ctx = { site, cfg, log, rows, redact, ...(scorer ? { scorer } : {}) }
 	const result: DayResult = { downloaded: 0, bytes: 0, skipped: 0, failed: 0, stopReason: '未取得の動画がありません' }
 	const triedToday = new Set<string>()
 	/** 続けて失敗した行と、失敗する前の状態 (連続で止めたら戻す)。 */

@@ -86,7 +86,7 @@ export function mergeFound(rows: readonly MovieRow[], found: readonly Found[], n
 	const base = prepend ? Math.min(0, ...ranks) - fresh.length : Math.max(-1, ...ranks) + 1
 	const added = fresh.map((f, i): MovieRow => ({
 		id: f.id, url: f.url, title: '', categories: '', rank: base + i, status: 'pending', reason: '', file: '',
-		bytes: 0, durationMin: 0, attempts: 0, lastError: '', discoveredAt: now, updatedAt: now, downloadedAt: '',
+		bytes: 0, durationMin: 0, qualityScore: null, attempts: 0, lastError: '', discoveredAt: now, updatedAt: now, downloadedAt: '',
 	}))
 	return { rows: [...rows, ...added], added: added.length }
 }

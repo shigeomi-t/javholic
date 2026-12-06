@@ -1,5 +1,8 @@
 import 'dotenv/config'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** 1 日のダウンロード量の上限 (サイトのプランは 5GB/日。控えめに 10 進の 5 GB)。 */
 const DEFAULT_DAILY_LIMIT_BYTES = 5_000_000_000
@@ -9,6 +12,8 @@ const DEFAULT_REQUEST_INTERVAL_MS = 1500
 const DEFAULT_DOWNLOAD_TIMEOUT_MS = 3 * 60 * 60 * 1000
 /** 失敗した動画を試し直す回数の上限。 */
 const DEFAULT_MAX_ATTEMPTS = 3
+/** 品質の点数がこれ以上なら対象外 (CLIP の古い映像の質感。判断済みの 44 本で決めた値)。 */
+const DEFAULT_QUALITY_THRESHOLD = -0.01
 /** 縦も横もこの値未満の動画は対象外 (480x360 など。640x480 は取る)。 */
 const DEFAULT_MIN_SIDE = 640
 
@@ -29,6 +34,10 @@ export type Config = {
 	downloadTimeoutMs: number
 	maxAttempts: number
 	minSide: number
+	qualityThreshold: number
+	pythonExe: string
+	qualityScript: string
+	stillsDir: string
 	excludedCategories: readonly string[]
 	headless: boolean
 }
@@ -47,9 +56,18 @@ function positiveInt(env: NodeJS.ProcessEnv, key: string, fallback: number): num
 	return Math.floor(n)
 }
 
+function finiteNumber(env: NodeJS.ProcessEnv, key: string, fallback: number): number {
+	const raw = env[key]?.trim()
+	if (!raw) return fallback
+	const n = Number(raw)
+	if (!Number.isFinite(n)) throw new Error(`${key} は数で指定してください: ${raw}`)
+	return n
+}
+
 /** env からの設定を検証して組み立てる (純関数。テストは env を渡す)。 */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 	const projectDir = required(env, 'JAVHOLIC_PATH_TO_SAVE_PROJECT')
+	const local = env.LOCALAPPDATA ?? projectDir
 	return {
 		email: required(env, 'JAVHOLIC_EMAIL'),
 		password: required(env, 'JAVHOLIC_PASSWORD'),
@@ -59,7 +77,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		videosDir: required(env, 'JAVHOLIC_PATH_TO_SAVE_VIDEOS'),
 		csvPath: join(projectDir, 'movies.csv'),
 		// ブラウザのプロファイルは細かい書き込み (キャッシュ) が多いので SSD に置く。保存先の HDD (SMR) に置くと応答が止まり、USB ごと外れた (2026-12-05)
-		profileDir: env.JAVHOLIC_PROFILE_DIR?.trim() || join(env.LOCALAPPDATA ?? projectDir, 'javholic', 'browser-profile'),
+		profileDir: env.JAVHOLIC_PROFILE_DIR?.trim() || join(local, 'javholic', 'browser-profile'),
 		downloadingDir: join(projectDir, '.downloading'),
 		logsDir: join(projectDir, 'logs'),
 		lockPath: join(projectDir, '.run.lock'),
@@ -68,6 +86,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 		downloadTimeoutMs: positiveInt(env, 'JAVHOLIC_DOWNLOAD_TIMEOUT_MS', DEFAULT_DOWNLOAD_TIMEOUT_MS),
 		maxAttempts: positiveInt(env, 'JAVHOLIC_MAX_ATTEMPTS', DEFAULT_MAX_ATTEMPTS),
 		minSide: positiveInt(env, 'JAVHOLIC_MIN_SIDE', DEFAULT_MIN_SIDE),
+		qualityThreshold: finiteNumber(env, 'JAVHOLIC_QUALITY_THRESHOLD', DEFAULT_QUALITY_THRESHOLD),
+		pythonExe: env.JAVHOLIC_PYTHON?.trim() || join(local, 'javholic', 'clip-venv', 'Scripts', 'python.exe'),
+		qualityScript: join(REPO_ROOT, 'quality', 'clip_scorer.py'),
+		// 判定の静止画は SSD に置き、判定の後に消す (保存先の HDD に細かく書かない)
+		stillsDir: join(local, 'javholic', 'stills'),
 		excludedCategories: ['アニメ', 'リマスター'],
 		headless: env.JAVHOLIC_HEADED !== '1',
 	}

@@ -58,18 +58,33 @@ export class Site {
 		return parseMoviePage(await this.getHtml(url))
 	}
 
-	/** 会員として見えていなければ D2Pass のフォームでサインインする。 */
+	/**
+	 * 会員として見えていなければサインインする。
+	 * 1. ブラウザで動画のページを開く (期限の切れかけたサインインは、ページを開いたときに更新される)
+	 * 2. まだ会員でなければサインインの画面へ。サインイン済みならその画面はすぐ動画のページへ戻すので、
+	 *    入力欄が出たときだけ D2Pass のフォームに入れる。
+	 */
 	async ensureLoggedIn(probeMovieUrl: string): Promise<void> {
+		if (!(await this.getMovie(probeMovieUrl)).isGuest) return
+		await this.pace()
+		await this.page.goto(probeMovieUrl, { waitUntil: 'domcontentloaded' })
 		if (!(await this.getMovie(probeMovieUrl)).isGuest) return
 		const path = new URL(probeMovieUrl).pathname
 		await this.pace()
 		await this.page.goto(this.origin + LOGIN_PATH + encodeURIComponent(path))
-		await this.page.waitForSelector('#username')
+		const host = new URL(this.origin).hostname
+		const form = await Promise.race([
+			this.page.waitForSelector('#username', { timeout: NAV_TIMEOUT_MS }).then(() => true),
+			this.page.waitForURL((u) => u.hostname === host && !u.pathname.includes('/login'), { timeout: NAV_TIMEOUT_MS }).then(() => false),
+		]).catch(() => true)
+		if (!form) {
+			if (!(await this.getMovie(probeMovieUrl)).isGuest) return
+			throw new Error('サインインの画面が出ないのに会員として見えません (会員の状態を確かめてください)')
+		}
 		await this.page.fill('#username', this.cfg.email)
 		await this.page.fill('#passwd', this.cfg.password)
 		await this.page.click('input[name=login_btn]')
 		// サインインの画面 (D2Pass、別のホスト) からサイトの動画ページへ戻るのを待つ
-		const host = new URL(this.origin).hostname
 		await this.page.waitForURL((u) => u.hostname === host && !u.pathname.includes('/login'), { timeout: NAV_TIMEOUT_MS })
 		if ((await this.getMovie(probeMovieUrl)).isGuest) {
 			throw new Error('サインインできませんでした (メールアドレス・パスワード・会員の状態を確かめてください)')

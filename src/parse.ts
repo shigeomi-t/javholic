@@ -28,12 +28,17 @@ function decode(text: string): string {
 		.trim()
 }
 
+/** 1 日の転送量に達したときにサイトが出す文 (2026-12-06 に確かめた文の一部)。 */
+const QUOTA_REACHED = /一日の転送量に達した/
+
 export type MoviePage = {
 	title: string
 	categories: string[]
 	/** ダウンロードのボタンのリンク (左から順。会員でないときは空)。 */
 	downloads: { href: string; label: string }[]
 	isGuest: boolean
+	/** サイトの 1 日の転送量に達していて、日本時間 5:00 まで取れない (ボタンは会員でない人と同じ「押せない」表示になる)。 */
+	quotaReached: boolean
 }
 
 /** 動画ページから題名・カテゴリー・ダウンロードのリンクを取り出す。 */
@@ -46,8 +51,9 @@ export function parseMoviePage(html: string): MoviePage {
 		href: decode(m[1]!),
 		label: decode(m[2]!.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')),
 	}))
-	const isGuest = /download-btn\s+unable/.test(block)
-	return { title, categories, downloads, isGuest }
+	const quotaReached = QUOTA_REACHED.test(html)
+	const isGuest = /download-btn\s+unable/.test(block) && !quotaReached
+	return { title, categories, downloads, isGuest, quotaReached }
 }
 
 /** 一覧のページのカテゴリーのメニューから 名前 → m_category_id を取る。 */

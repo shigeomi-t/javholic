@@ -97,3 +97,22 @@ describe('parseResolution / isLowResolution', () => {
 		expect(isLowResolution(undefined, 640)).toBe(false)
 	})
 })
+
+describe('1 日の転送量に達したページ', () => {
+	const QUOTA = `<a href="/logout">ログアウト</a>
+<div id="download" class="right">
+  <a  class="button download-btn  unable " data-id="2"><svg></svg> <span>ダウンロード</span> <span>720 x 540 / 低</span></a>
+</div><!-- download -->
+<p>お客様のダウンロードが一日の転送量に達したため、大変申し訳ございませんが、日本時間の午前5時まではダウンロードができません。</p>
+<div id="movie-data"><h1>題</h1><span id="movieStyles"><ul></ul></span>`
+	it('ボタンが押せなくても会員でない扱いにせず、転送量に達したと読む', () => {
+		const p = parseMoviePage(QUOTA)
+		expect(p.quotaReached).toBe(true)
+		expect(p.isGuest).toBe(false)
+		expect(p.downloads).toEqual([])
+	})
+	it('ふだんのページでは quotaReached は false', () => {
+		expect(parseMoviePage(MEMBER_MOVIE).quotaReached).toBe(false)
+		expect(parseMoviePage(GUEST_MOVIE).quotaReached).toBe(false)
+	})
+})

@@ -99,15 +99,19 @@ export function nextCandidate(rows: readonly MovieRow[], maxAttempts: number, ex
 		.sort((a, b) => a.rank - b.rank)[0]
 }
 
-/**
- * JST のその日に取ったバイト数 (純関数)。
- * 毎日 1 回の起動なので暦日で数える (直近 24 時間で数えると前の日の分で 1 日おきになる)。
- * サイトが別の数え方で止めるときは、サイトの拒否でその日を終える。
- */
-export function bytesOnJstDay(rows: readonly MovieRow[], nowMs: number): number {
-	const today = jstDate(nowMs)
+/** サイトの 1 日の区切り (日本時間 5:00。サイトの表示「日本時間の午前5時まではダウンロードができません」)。 */
+export const SITE_DAY_START_HOUR_JST = 5
+
+/** サイトの 1 日 (日本時間 5:00 で区切る) の日付 (純関数)。 */
+export function siteDay(ms: number): string {
+	return jstDate(ms - SITE_DAY_START_HOUR_JST * 60 * 60 * 1000)
+}
+
+/** サイトの今日 (日本時間 5:00 から) に取ったバイト数 (純関数)。 */
+export function bytesOnSiteDay(rows: readonly MovieRow[], nowMs: number): number {
+	const today = siteDay(nowMs)
 	return rows
-		.filter((r) => r.status === 'downloaded' && r.downloadedAt && jstDate(Date.parse(r.downloadedAt)) === today)
+		.filter((r) => r.status === 'downloaded' && r.downloadedAt && siteDay(Date.parse(r.downloadedAt)) === today)
 		.reduce((sum, r) => sum + r.bytes, 0)
 }
 

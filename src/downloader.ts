@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { Config } from './config.js'
 import type { Logger } from './log.js'
 import { DownloadRefused, type Site } from './site.js'
-import { bytesOnJstDay, nextCandidate, type MovieRow } from './catalog.js'
+import { bytesOnSiteDay, nextCandidate, type MovieRow } from './catalog.js'
 import type { Store } from './store.js'
 import { excludedBy, isLowResolution, parseResolution } from './parse.js'
 import { judgeQuality, type QualityScorer } from './quality.js'
@@ -17,6 +17,11 @@ const REFUSAL_STATUSES = new Set([401, 403, 429])
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i
 
 export type DayResult = { downloaded: number; bytes: number; skipped: number; failed: number; stopReason: string }
+
+/** 次の 1 本を始めてよいか (純関数)。今日の量が上限に届いていなければよい (サイトと同じ規則)。 */
+export function canStartDownload(usedBytes: number, limitBytes: number): boolean {
+	return usedBytes < limitBytes
+}
 
 /** Windows で使えない文字・フォルダの区切り・予約名・末尾のドットを除いたファイル名。 */
 export function safeFileName(name: string): string {
@@ -60,10 +65,12 @@ const gb = (bytes: number) => `${(bytes / 1e9).toFixed(2)} GB`
 async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 	const { site, cfg, log } = ctx
 	let movie = await site.getMovie(row.url)
+	if (movie.quotaReached) return { kind: 'stop', reason: 'サイトの 1 日の転送量に達しました (日本時間 5:00 まで取れません)' }
 	if (movie.isGuest) {
 		log.warn('会員として見えていないのでサインインし直します')
 		await site.ensureLoggedIn(row.url)
 		movie = await site.getMovie(row.url)
+		if (movie.quotaReached) return { kind: 'stop', reason: 'サイトの 1 日の転送量に達しました (日本時間 5:00 まで取れません)' }
 	}
 	const categories = movie.categories.join('/')
 	const hit = excludedBy(movie.categories, cfg.excludedCategories)
@@ -93,16 +100,12 @@ async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 	const info = await site.head(best.href)
 	if (REFUSAL_STATUSES.has(info.status)) return { kind: 'stop', reason: `サイトが拒否しました (HTTP ${info.status}、1 日の上限の可能性)` }
 	if (info.status >= 400) throw new Error(`ファイルを問い合わせると HTTP ${info.status}`)
-	const used = bytesOnJstDay(ctx.rows, Date.now())
-	if (info.bytes !== undefined && info.bytes > cfg.dailyLimitBytes) {
-		await save(ctx, row.id, { title: movie.title, categories, status: 'skipped', reason: `1 日の上限より大きい (${gb(info.bytes)})` })
-		log.warn(`対象外 ${row.id}: 1 本で 1 日の上限を超えます (${gb(info.bytes)})`)
-		return { kind: 'skipped' }
-	}
-	// 大きさが分からないときは、今日の枠がまだ残っていれば取る (超えたらサイトの拒否で止まる)
+	// サイトの規則: 今日 (日本時間 5:00 から) の量が上限に届いていなければ次の 1 本を始められる
+	// (最後の 1 本で上限を超えてよい。届いた後はサイトがボタンを止める。2026-12-06 に確かめた)
+	const used = bytesOnSiteDay(ctx.rows, Date.now())
 	const size = info.bytes ?? 0
-	if (used + size > cfg.dailyLimitBytes || (info.bytes === undefined && used >= cfg.dailyLimitBytes)) {
-		return { kind: 'stop', reason: `次の ${row.id} (${info.bytes === undefined ? '大きさ不明' : gb(size)}) を取ると 1 日の上限を超えます (今日 ${gb(used)} / ${gb(cfg.dailyLimitBytes)})` }
+	if (!canStartDownload(used, cfg.dailyLimitBytes)) {
+		return { kind: 'stop', reason: `今日の量が 1 日の上限に届きました (今日 ${gb(used)} / ${gb(cfg.dailyLimitBytes)})` }
 	}
 	await save(ctx, row.id, { title: movie.title, categories })
 	log.info(`取得 ${row.id} 「${movie.title}」 ${best.label} ${info.bytes === undefined ? '大きさ不明' : gb(size)}`)

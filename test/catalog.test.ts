@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-	bytesOnJstDay, journalPath, loadCatalog, mergeFound, nextCandidate, persistCatalog, saveCatalog, updateRow, upsertRows, type MovieRow,
+	bytesOnSiteDay, journalPath, siteDay, loadCatalog, mergeFound, nextCandidate, persistCatalog, saveCatalog, updateRow, upsertRows, type MovieRow,
 } from '../src/catalog.js'
 import { parseCsv, toCsv } from '../src/csv.js'
-import { safeFileName, uniqueFileName } from '../src/downloader.js'
+import { canStartDownload, safeFileName, uniqueFileName } from '../src/downloader.js'
 import { makeRedactor } from '../src/log.js'
 import { pageUrl } from '../src/list-crawl.js'
 
@@ -53,20 +53,24 @@ describe('nextCandidate', () => {
 	})
 })
 
-describe('bytesOnJstDay', () => {
-	// 2026-12-05 03:00 JST
-	const now = Date.parse('2026-12-04T18:00:00Z')
+describe('siteDay / bytesOnSiteDay', () => {
+	it('サイトの 1 日は日本時間 5:00 で区切る', () => {
+		expect(siteDay(Date.parse('2026-12-06T19:59:59Z'))).toBe('2026-12-06') // 12-07 04:59:59 JST はまだ 6 日
+		expect(siteDay(Date.parse('2026-12-06T20:00:00Z'))).toBe('2026-12-07') // 12-07 05:00 JST から 7 日
+	})
+	// 2026-12-07 02:00 JST (サイトの日はまだ 6 日)
+	const now = Date.parse('2026-12-06T17:00:00Z')
 	const mk = (id: string, at: string, bytes: number, status: MovieRow['status'] = 'downloaded'): MovieRow => ({
 		...mergeFound([], found(id), NOW, false).rows[0]!, status, downloadedAt: at, bytes,
 	})
-	it('JST の今日に取り終えた取得済みだけを足す (前の日の分は数えない)', () => {
+	it('日本時間 5:00 から今までに取り終えた取得済みだけを足す (0 時をまたいでも同じ日)', () => {
 		const rows = [
-			mk('a', '2026-12-04T17:30:00Z', 100), // 12-05 02:30 JST
-			mk('b', '2026-12-04T15:00:00Z', 10), // 12-05 00:00 JST ちょうど
-			mk('c', '2026-12-04T14:59:59Z', 1000), // 12-04 23:59:59 JST
-			mk('d', '2026-12-04T17:30:00Z', 5, 'failed'),
+			mk('a', '2026-12-06T03:00:00Z', 100), // 12-06 12:00 JST (同じサイトの日)
+			mk('b', '2026-12-05T20:00:00Z', 10), // 12-06 05:00 JST ちょうど (同じ日)
+			mk('c', '2026-12-05T19:59:59Z', 1000), // 12-06 04:59:59 JST (前の日)
+			mk('d', '2026-12-06T03:00:00Z', 5, 'failed'),
 		]
-		expect(bytesOnJstDay(rows, now)).toBe(110)
+		expect(bytesOnSiteDay(rows, now)).toBe(110)
 	})
 })
 
@@ -175,5 +179,14 @@ describe('pageUrl', () => {
 		expect(pageUrl('https://jp.javholic.com/movie/list', 1, { m_category_id: '55' })).toBe(
 			'https://jp.javholic.com/movie/list?m_category_id=55&page=1',
 		)
+	})
+})
+
+describe('canStartDownload', () => {
+	it('今日の量が上限に届いていなければ始められる (最後の 1 本で超えてよい、サイトと同じ規則)', () => {
+		expect(canStartDownload(4_823_542_108, 5_000_000_000)).toBe(true)
+		expect(canStartDownload(4_999_999_999, 5_000_000_000)).toBe(true)
+		expect(canStartDownload(5_000_000_000, 5_000_000_000)).toBe(false)
+		expect(canStartDownload(5_600_000_000, 5_000_000_000)).toBe(false)
 	})
 })

@@ -37,3 +37,4 @@ npx tsx src/main.ts list|run|status
 - 除外のカテゴリーから外したカテゴリーで対象外にしていた行は、次の実行で未取得に戻る (`releaseCategories`)。
 - 撮影は JW Player (`video.jw-video`) で行い、画質は Auto を除いたいちばん高い段に固定する (もう 1 つの `video` は 60 秒の公開サンプル)。ストリームそのものは保存しない。`page.evaluate` に渡す関数の中に名前付きの関数を書かない (tsx の `__name` でブラウザで失敗する)。
 - ブラウザのプロファイル (キャッシュの細かい書き込み) を保存先の HDD に置かない。既定は `%LOCALAPPDATA%\javholic\browser-profile`。保存先の G: は SMR の USB HDD で、細かい書き込みが続くと応答が止まって外れる (2026-12-05)。
+- 品質の判定 (`quality/clip_scorer.py` + `src/quality.ts`) の 6 組の文・モデル・前処理を変えたら点数の目盛りが変わる。判断済みの 44 本 (`--ids ... --score-only`) で AUC としきい値 (`JAVHOLIC_QUALITY_THRESHOLD`) を決め直す。静止画は SSD (`%LOCALAPPDATA%\javholic\stills`) に置いて判定の後に消す。

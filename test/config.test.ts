@@ -11,9 +11,9 @@ const ENV = {
 }
 
 describe('loadConfig', () => {
-	it('既定値: 上限 5 GB・ヘッドレス・アニメとリマスターを除く・縦横とも 640 未満は対象外', () => {
+	it('既定値: 歯止め 20 GB・ヘッドレス・アニメとリマスターを除く・縦横とも 640 未満は対象外', () => {
 		const c = loadConfig(ENV)
-		expect(c.dailyLimitBytes).toBe(5_000_000_000)
+		expect(c.dailyLimitBytes).toBe(20_000_000_000)
 		expect(c.headless).toBe(true)
 		expect(c.excludedCategories).toEqual(['アニメ', 'リマスター'])
 		expect(c.minSide).toBe(640)

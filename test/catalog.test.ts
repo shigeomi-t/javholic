@@ -184,9 +184,10 @@ describe('pageUrl', () => {
 
 describe('canStartDownload', () => {
 	it('今日の量が上限に届いていなければ始められる (最後の 1 本で超えてよい、サイトと同じ規則)', () => {
-		expect(canStartDownload(4_823_542_108, 5_000_000_000)).toBe(true)
-		expect(canStartDownload(4_999_999_999, 5_000_000_000)).toBe(true)
-		expect(canStartDownload(5_000_000_000, 5_000_000_000)).toBe(false)
-		expect(canStartDownload(5_600_000_000, 5_000_000_000)).toBe(false)
+		// 歯止め (既定 20 GB) に届くまでは始める。5 GB を超えても止めない (止めるのはサイト)
+		expect(canStartDownload(5_360_000_000, 20_000_000_000)).toBe(true)
+		expect(canStartDownload(19_999_999_999, 20_000_000_000)).toBe(true)
+		expect(canStartDownload(20_000_000_000, 20_000_000_000)).toBe(false)
+		expect(canStartDownload(25_000_000_000, 20_000_000_000)).toBe(false)
 	})
 })

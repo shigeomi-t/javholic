@@ -18,7 +18,7 @@ const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i
 
 export type DayResult = { downloaded: number; bytes: number; skipped: number; failed: number; stopReason: string }
 
-/** 次の 1 本を始めてよいか (純関数)。今日の量が上限に届いていなければよい (サイトと同じ規則)。 */
+/** 次の 1 本を始めてよいか (純関数)。今日の量が歯止め (既定 20 GB) に届いていなければよい。 */
 export function canStartDownload(usedBytes: number, limitBytes: number): boolean {
 	return usedBytes < limitBytes
 }
@@ -100,12 +100,13 @@ async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 	const info = await site.head(best.href)
 	if (REFUSAL_STATUSES.has(info.status)) return { kind: 'stop', reason: `サイトが拒否しました (HTTP ${info.status}、1 日の上限の可能性)` }
 	if (info.status >= 400) throw new Error(`ファイルを問い合わせると HTTP ${info.status}`)
-	// サイトの規則: 今日 (日本時間 5:00 から) の量が上限に届いていなければ次の 1 本を始められる
-	// (最後の 1 本で上限を超えてよい。届いた後はサイトがボタンを止める。2026-12-06 に確かめた)
+	// サイトがボタンを止めるまで取る (利用者の決定 2026-12-07)。止まったことは、動画ページの上限の画面 (quotaReached)・
+	// HEAD の拒否・ボタンを押してもダウンロードが始まらない (DownloadRefused) のどれかで分かる。
+	// 今日の量の確かめは、サイトが止めなかったときの歯止め (既定 20 GB) だけ
 	const used = bytesOnSiteDay(ctx.rows, Date.now())
 	const size = info.bytes ?? 0
 	if (!canStartDownload(used, cfg.dailyLimitBytes)) {
-		return { kind: 'stop', reason: `今日の量が 1 日の上限に届きました (今日 ${gb(used)} / ${gb(cfg.dailyLimitBytes)})` }
+		return { kind: 'stop', reason: `今日の量が歯止めに届きました (今日 ${gb(used)} / ${gb(cfg.dailyLimitBytes)}。サイトが止めなかった)` }
 	}
 	await save(ctx, row.id, { title: movie.title, categories })
 	log.info(`取得 ${row.id} 「${movie.title}」 ${best.label} ${info.bytes === undefined ? '大きさ不明' : gb(size)}`)
@@ -129,7 +130,7 @@ async function processOne(ctx: Ctx, row: MovieRow): Promise<Outcome> {
 	return { kind: 'downloaded', bytes: actual }
 }
 
-/** 未取得のものを 1 本ずつ取り、1 日の上限に当たったらその日は終える。 */
+/** 未取得のものを 1 本ずつ取り、サイトがボタンを止めたら (1 日の転送量に達したら) その日は終える。 */
 export async function downloadDay(site: Site, cfg: Config, log: Logger, store: Store, redact: (s: string) => string, scorer?: QualityScorer): Promise<{ rows: MovieRow[]; result: DayResult }> {
 	const ctx: Ctx = { site, cfg, log, store, rows: store.all(), redact, ...(scorer ? { scorer } : {}) }
 	const result: DayResult = { downloaded: 0, bytes: 0, skipped: 0, failed: 0, stopReason: '未取得の動画がありません' }

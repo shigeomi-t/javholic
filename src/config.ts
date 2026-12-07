@@ -4,8 +4,11 @@ import { fileURLToPath } from 'node:url'
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-/** 1 日のダウンロード量の上限 (サイトのプランは 5GB/日。控えめに 10 進の 5 GB)。 */
-const DEFAULT_DAILY_LIMIT_BYTES = 5_000_000_000
+/**
+ * 1 日のダウンロード量の歯止め (10 進の 20 GB)。ふだんはサイトがボタンを止めた時点 (上限の画面) で終えるので届かない。
+ * サイトの仕組みが変わって止まらなくなったときに、取り続けないための安全弁。
+ */
+const DEFAULT_DAILY_LIMIT_BYTES = 20_000_000_000
 /** 一覧・動画ページを読む間隔 (ミリ秒)。人が操作する程度に抑える。 */
 const DEFAULT_REQUEST_INTERVAL_MS = 1500
 /** 1 本のダウンロードの待ちの上限 (ミリ秒)。 */
